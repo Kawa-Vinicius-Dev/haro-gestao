@@ -1,0 +1,226 @@
+export type Papel = 'SUPER_ADMIN' | 'DONO' | 'GESTOR' | 'MOTOBOY'
+export type Status = 'PENDENTE' | 'APROVADO' | 'REJEITADO'
+export type TipoTurno = 'MANHA' | 'TARDE' | 'NOITE'
+export type TipoContagem = 'DIARIA' | 'SEMANAL'
+export type TipoLancamento = 'RECEITA' | 'DESPESA'
+
+export interface Usuario {
+  id: number
+  nome: string
+  email: string
+  papel: Papel
+  ativo: boolean
+  empresaId: number | null
+  empresaNome: string | null
+}
+
+export interface LoginResponse {
+  token: string
+  expiraEm: string
+  usuario: Usuario
+}
+
+export interface ApiErrorBody {
+  status: number
+  message: string
+  errors?: string[]
+}
+
+export interface ConfiguracaoPagamento {
+  valorManha: number
+  valorTarde: number
+  valorNoite: number
+  valorPorEntrega: number
+}
+
+export interface Jornada {
+  id: number
+  motoboyId: number
+  motoboyNome: string
+  data: string
+  turnos: { tipo: TipoTurno; valor: number }[]
+  quantidadeEntregas: number
+  valorPorEntrega: number
+  valorTurnos: number
+  valorEntregas: number
+  valorTotal: number
+  status: Status
+  observacao: string | null
+}
+
+export interface PainelMotoboy {
+  hoje: string
+  jornadaHoje: Jornada | null
+  inicioSemana: string
+  fimSemana: string
+  dataPagamento: string
+  ganhoSemana: number
+  entregasSemana: number
+  entregasTotalAteHoje: number
+}
+
+export interface GanhoMensal {
+  ano: number
+  mes: number
+  diasTrabalhados: number
+  entregas: number
+  valorTurnos: number
+  valorEntregas: number
+  total: number
+  jornadas: Jornada[]
+}
+
+export interface Vale {
+  id: number
+  motoboyId: number
+  motoboyNome: string
+  data: string
+  valor: number
+  observacao: string | null
+  status: Status
+}
+
+export interface FolhaDia {
+  jornadaId: number
+  data: string
+  turnos: Partial<Record<TipoTurno, number>>
+  entregas: number
+  valorEntregas: number
+  total: number
+  status: Status
+}
+
+export interface FolhaMotoboy {
+  motoboyId: number
+  nome: string
+  dias: FolhaDia[]
+  totalEntregas: number
+  totalTurnos: number
+  totalValorEntregas: number
+  total: number
+  totalVales: number
+  diasPendentes: number
+}
+
+export interface FolhaSemanal {
+  inicio: string
+  fim: string
+  dataPagamento: string
+  motoboys: FolhaMotoboy[]
+  totalEntregas: number
+  totalVales: number
+  totalGeral: number
+}
+
+export interface ItemEstoque {
+  id: number
+  nome: string
+  unidade: string
+  estoqueMinimo: number
+  custoUnitario: number | null
+  contagemDiaria: boolean
+  quantidadeAtual: number | null
+  quantidadeAtualizadaEm: string | null
+  abaixoDoMinimo: boolean
+  valorEmEstoque: number | null
+}
+
+export interface ContagemResumo {
+  id: number
+  tipo: TipoContagem
+  realizadaEm: string
+  responsavel: string
+  totalItens: number
+  itensAbaixoDoMinimo: number
+  valorTotal: number
+}
+
+export interface ContagemDetalhe {
+  id: number
+  tipo: TipoContagem
+  realizadaEm: string
+  responsavel: string
+  observacao: string | null
+  contagemAnteriorEm: string | null
+  itens: {
+    itemId: number
+    nome: string
+    unidade: string
+    estoqueMinimo: number
+    quantidade: number
+    quantidadeAnterior: number | null
+    variacao: number | null
+    abaixoDoMinimo: boolean
+    custoUnitario: number | null
+    valor: number | null
+  }[]
+  itensAbaixoDoMinimo: number
+  valorTotal: number
+}
+
+export interface ListaCompras {
+  itens: {
+    itemId: number
+    nome: string
+    unidade: string
+    quantidadeAtual: number
+    estoqueMinimo: number
+    quantidadeSugerida: number
+    custoEstimado: number | null
+  }[]
+  custoEstimado: number
+}
+
+export interface Lancamento {
+  id: number
+  tipo: TipoLancamento
+  categoria: string
+  descricao: string | null
+  valor: number
+  data: string
+}
+
+export interface Page<T> {
+  content: T[]
+  totalElements: number
+  totalPages: number
+  number: number
+}
+
+export interface CategoriaValor {
+  categoria: string
+  valor: number
+}
+
+export interface DashboardFinanceiro {
+  inicio: string
+  fim: string
+  receitas: number
+  despesasLancadas: number
+  custoMotoboys: number
+  despesasTotais: number
+  saldo: number
+  despesasPorCategoria: CategoriaValor[]
+  receitasPorCategoria: CategoriaValor[]
+  porDia: { data: string; receitas: number; despesas: number }[]
+  periodoAnterior: { inicio: string; fim: string; receitas: number; despesas: number; saldo: number }
+}
+
+export interface ResumoGestor {
+  hoje: string
+  inicioSemana: string
+  fimSemana: string
+  custoMotoboysHoje: number
+  custoMotoboysSemana: number
+  valesSemana: number
+  jornadasPendentes: number
+  valesPendentes: number
+  itensAbaixoDoMinimo: number
+}
+
+export interface Empresa {
+  id: number
+  nome: string
+  ativa: boolean
+  criadoEm: string
+}

@@ -36,14 +36,20 @@ class FolhaServiceTest {
 
         Vale aprovado = vale(joao, "50.00", StatusAprovacao.APROVADO);
         Vale pendente = vale(joao, "30.00", StatusAprovacao.PENDENTE);
-        when(valeRepository.buscarPorPeriodo(EMPRESA_ID, HOJE, HOJE.plusDays(6))).thenReturn(List.of(aprovado, pendente));
+        Usuario ana = usuario(11L, "Ana", Papel.MOTOBOY);
+        Vale soVale = vale(ana, "80.00", StatusAprovacao.APROVADO);
+        when(valeRepository.buscarPorPeriodo(EMPRESA_ID, HOJE, HOJE.plusDays(6))).thenReturn(List.of(aprovado, pendente, soVale));
 
         FolhaService service = new FolhaService(jornadaRepository, valeRepository, autenticado, CLOCK);
         FolhaSemanalResponse folha = service.gerar(HOJE.plusDays(3));
 
         assertThat(folha.inicio()).isEqualTo(HOJE);
         assertThat(folha.dataPagamento()).isEqualTo(HOJE.plusDays(7));
-        FolhaSemanalResponse.FolhaMotoboy linha = folha.motoboys().getFirst();
+        // Ana só pegou vale: aparece na folha sem dias, e o vale entra no total de vales.
+        assertThat(folha.motoboys()).extracting(FolhaSemanalResponse.FolhaMotoboy::nome).containsExactly("Ana", "Joao");
+        assertThat(folha.motoboys().getFirst().dias()).isEmpty();
+        assertThat(folha.totalVales()).isEqualByComparingTo("130.00");
+        FolhaSemanalResponse.FolhaMotoboy linha = folha.motoboys().get(1);
         assertThat(linha.dias()).hasSize(2);
         assertThat(linha.dias().getFirst().total()).isEqualByComparingTo("195.00"); // 60+45+70+20
         assertThat(linha.totalEntregas()).isEqualTo(25);

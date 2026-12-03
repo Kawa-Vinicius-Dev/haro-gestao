@@ -19,11 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
@@ -45,20 +45,29 @@ public class FolhaService {
         Long empresaId = autenticado.atual().empresaIdObrigatoria();
         SemanaPagamento semana = SemanaPagamento.contendo(dataNaSemana == null ? LocalDate.now(clock) : dataNaSemana);
 
-        Map<Usuario, List<Jornada>> porMotoboy = jornadaRepository
-                .buscarPorPeriodo(empresaId, semana.inicio(), semana.fim()).stream()
+        List<Jornada> jornadas = jornadaRepository.buscarPorPeriodo(empresaId, semana.inicio(), semana.fim()).stream()
                 .filter(j -> j.getStatus() != StatusAprovacao.REJEITADO)
-                .collect(Collectors.groupingBy(Jornada::getMotoboy, LinkedHashMap::new, Collectors.toList()));
-
-        Map<Long, BigDecimal> valesPorMotoboy = valeRepository
-                .buscarPorPeriodo(empresaId, semana.inicio(), semana.fim()).stream()
+                .toList();
+        List<Vale> valesAprovados = valeRepository.buscarPorPeriodo(empresaId, semana.inicio(), semana.fim()).stream()
                 .filter(v -> v.getStatus() == StatusAprovacao.APROVADO)
+                .toList();
+
+        // Entra na folha quem trabalhou ou pegou vale na semana.
+        Map<Long, Usuario> motoboys = new TreeMap<>();
+        jornadas.forEach(j -> motoboys.putIfAbsent(j.getMotoboy().getId(), j.getMotoboy()));
+        valesAprovados.forEach(v -> motoboys.putIfAbsent(v.getMotoboy().getId(), v.getMotoboy()));
+
+        Map<Long, List<Jornada>> jornadasPorMotoboy = jornadas.stream()
+                .collect(Collectors.groupingBy(j -> j.getMotoboy().getId()));
+        Map<Long, BigDecimal> valesPorMotoboy = valesAprovados.stream()
                 .collect(Collectors.groupingBy(v -> v.getMotoboy().getId(),
                         Collectors.reducing(BigDecimal.ZERO, Vale::getValor, BigDecimal::add)));
 
-        List<FolhaMotoboy> linhas = new ArrayList<>();
-        porMotoboy.forEach((motoboy, jornadas) -> linhas.add(montarLinha(motoboy, jornadas,
-                valesPorMotoboy.getOrDefault(motoboy.getId(), BigDecimal.ZERO))));
+        List<FolhaMotoboy> linhas = motoboys.values().stream()
+                .sorted(Comparator.comparing(Usuario::getNome, String.CASE_INSENSITIVE_ORDER))
+                .map(m -> montarLinha(m, jornadasPorMotoboy.getOrDefault(m.getId(), List.of()),
+                        valesPorMotoboy.getOrDefault(m.getId(), BigDecimal.ZERO)))
+                .toList();
 
         return new FolhaSemanalResponse(semana.inicio(), semana.fim(), semana.dataPagamento(), linhas,
                 linhas.stream().mapToInt(FolhaMotoboy::totalEntregas).sum(),

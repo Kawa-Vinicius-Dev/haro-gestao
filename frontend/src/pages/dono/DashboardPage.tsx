@@ -1,0 +1,116 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ArrowDownRight, ArrowUpRight, Bike, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { api } from '@/api/client'
+import type { DashboardFinanceiro, ResumoGestor } from '@/api/types'
+import { PeriodoPicker, periodoDe } from '@/components/PeriodoPicker'
+import { Card, ErrorBox, PageHeader, Spinner, Stat, cx } from '@/components/ui'
+import { formatBRL, formatData, formatDataCurta, variacaoPercentual } from '@/lib/format'
+
+const COR_RECEITA = '#059669'
+const COR_DESPESA = '#dc2626'
+
+export function DashboardPage() {
+  const [periodo, setPeriodo] = useState(() => periodoDe('mes'))
+  const q = useQuery({
+    queryKey: ['dashboard', periodo.inicio, periodo.fim],
+    queryFn: () => api.get<DashboardFinanceiro>('/financeiro/dashboard', { inicio: periodo.inicio, fim: periodo.fim }),
+    enabled: periodo.inicio <= periodo.fim,
+  })
+  const resumo = useQuery({ queryKey: ['resumo-gestor'], queryFn: () => api.get<ResumoGestor>('/financeiro/resumo-gestor') })
+
+  return (
+    <div>
+      <PageHeader title="Visão geral" subtitle={q.data && `${formatData(q.data.inicio)} a ${formatData(q.data.fim)}`} />
+      <div className="mb-5"><PeriodoPicker value={periodo} onChange={setPeriodo} /></div>
+
+      {q.isPending ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : <Conteudo d={q.data} />}
+
+      {resumo.data && (
+        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="Turnos aguardando aprovação" value={resumo.data.jornadasPendentes} tone={resumo.data.jornadasPendentes ? 'warn' : 'default'} />
+          <Stat label="Vales aguardando aprovação" value={resumo.data.valesPendentes} tone={resumo.data.valesPendentes ? 'warn' : 'default'} />
+          <Stat label="Motoboys na semana" value={formatBRL(resumo.data.custoMotoboysSemana)} hint="inclui pendentes" />
+          <Stat label="Itens abaixo do mínimo" value={resumo.data.itensAbaixoDoMinimo} tone={resumo.data.itensAbaixoDoMinimo ? 'bad' : 'good'} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Conteudo({ d }: { d: DashboardFinanceiro }) {
+  const margem = d.receitas > 0 ? (d.saldo / d.receitas) * 100 : null
+  const serie = d.porDia.map((p) => ({ ...p, dia: formatDataCurta(p.data) }))
+  const maiorDespesa = Math.max(1, ...d.despesasPorCategoria.map((c) => c.valor))
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Receitas" value={formatBRL(d.receitas)} icon={<TrendingUp className="size-4" />}
+          hint={<Comparacao atual={d.receitas} anterior={d.periodoAnterior.receitas} />} />
+        <Stat label="Despesas" value={formatBRL(d.despesasTotais)} icon={<TrendingDown className="size-4" />}
+          hint={<Comparacao atual={d.despesasTotais} anterior={d.periodoAnterior.despesas} inverso />} />
+        <Stat label="Resultado" value={formatBRL(d.saldo)} tone={d.saldo >= 0 ? 'good' : 'bad'} icon={<Wallet className="size-4" />}
+          hint={margem != null ? `margem ${margem.toFixed(1).replace('.', ',')}%` : 'sem receitas no período'} />
+        <Stat label="Motoboys" value={formatBRL(d.custoMotoboys)} icon={<Bike className="size-4" />}
+          hint={d.despesasTotais > 0 ? `${((d.custoMotoboys / d.despesasTotais) * 100).toFixed(0)}% das despesas` : 'automático pelos turnos'} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <h2 className="mb-3 font-semibold">Receitas x despesas por dia</h2>
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={serie} margin={{ left: -12, right: 4 }}>
+                <CartesianGrid vertical={false} stroke="#e7e5e4" />
+                <XAxis dataKey="dia" tickLine={false} axisLine={false} fontSize={11} interval="preserveStartEnd" />
+                <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
+                <Tooltip formatter={(v) => formatBRL(Number(v))} cursor={{ fill: '#f5f5f4' }} />
+                <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="receitas" name="Receitas" fill={COR_RECEITA} radius={[4, 4, 0, 0]} maxBarSize={24} />
+                <Bar dataKey="despesas" name="Despesas" fill={COR_DESPESA} radius={[4, 4, 0, 0]} maxBarSize={24} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="mb-3 font-semibold">Para onde vai o dinheiro</h2>
+          {d.despesasPorCategoria.length === 0 ? <p className="text-sm text-stone-500">Sem despesas no período.</p> : (
+            <ul className="flex flex-col gap-3">
+              {d.despesasPorCategoria.map((c) => (
+                <li key={c.categoria}>
+                  <div className="mb-1 flex justify-between text-sm">
+                    <span>{c.categoria}</span>
+                    <span className="font-semibold tabular-nums">{formatBRL(c.valor)}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-stone-100">
+                    <div className="h-2 rounded-full bg-brand-500" style={{ width: `${(c.valor / maiorDespesa) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <p className="text-xs text-stone-500">
+        Comparação com {formatData(d.periodoAnterior.inicio)} a {formatData(d.periodoAnterior.fim)}. O custo com motoboys vem dos turnos aprovados.
+      </p>
+    </div>
+  )
+}
+
+function Comparacao({ atual, anterior, inverso }: { atual: number; anterior: number; inverso?: boolean }) {
+  const pct = variacaoPercentual(atual, anterior)
+  if (pct == null) return <span>sem base no período anterior</span>
+  const subiu = pct >= 0
+  const bom = inverso ? !subiu : subiu
+  return (
+    <span className={cx('inline-flex items-center gap-0.5 font-medium', bom ? 'text-emerald-700' : 'text-red-700')}>
+      {subiu ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}
+      {Math.abs(pct).toFixed(0)}% vs período anterior
+    </span>
+  )
+}

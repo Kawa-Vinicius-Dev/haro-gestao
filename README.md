@@ -6,7 +6,7 @@ Sistema de gestão para restaurantes delivery: motoboys (turnos, entregas, vales
 |---|---|---|
 | API | Java 21, Spring Boot 3.5, Spring Security (JWT), JPA, Flyway | VM ARM Oracle Cloud (Docker Compose + Caddy) |
 | Banco | PostgreSQL 16 | Mesma VM, com backup diário |
-| Front | React + Vite + TypeScript (em construção) | Vercel |
+| Front | React 19 + Vite + TypeScript, Tailwind 4, TanStack Query, Recharts | Vercel |
 
 ## Papéis
 
@@ -84,6 +84,26 @@ Testes (H2 em modo PostgreSQL, incluindo um fluxo completo ponta a ponta): `./mv
 7. Para atualizar: `git pull && docker compose up -d --build api`.
 
 Backups diários do Postgres ficam em `deploy/backups/` (mantém 14). Copie-os para fora da VM de tempos em tempos.
+
+## Front-end
+
+Mobile-first (barra inferior no celular, menu lateral no desktop) e instalável como app (manifest PWA).
+
+| Visão | Telas |
+|---|---|
+| Motoboy | Meu dia (marca turnos, total de entregas e vê o valor do dia), Ganhos por mês, Vales |
+| Gerente | Início (custos do dia/semana, pendências para aprovar), Turnos, Folha semanal (PDF/Excel/impressão), Vales, Estoque (itens, contagem diária e semanal pré-preenchidas, histórico com variação), Lista de compras, Equipe, Valores |
+| Dono | Dashboard (receitas, despesas, resultado, margem, motoboys, gráfico diário, despesas por categoria, comparação com período anterior), Lançamentos, Relatórios, Equipe, Valores e botão **Ver como gerente** |
+| Super admin | Empresas clientes (criar com dono, suspender) |
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173, faz proxy de /api para localhost:8080
+npm test && npm run build
+```
+
+Na Vercel: root directory `frontend`, framework Vite e variável `VITE_API_URL` com a URL da API. O `vercel.json` já redireciona as rotas da SPA.
 
 ## Fora do escopo por enquanto
 
