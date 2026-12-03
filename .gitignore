@@ -1,0 +1,22 @@
+# Java / Maven
+backend/target/
+*.class
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+
+# Front-end
+node_modules/
+frontend/dist/
+deploy/backups/
