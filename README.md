@@ -50,16 +50,25 @@ Swagger em `/swagger-ui.html` quando `SWAGGER_ENABLED=true` (padrão em desenvol
 |---|---|
 | Auth | `POST /api/auth/login` |
 | Super admin | `GET/POST /api/admin/empresas`, `PUT /api/admin/empresas/{id}` |
-| Usuários | `GET /api/usuarios/me`, `GET/POST /api/usuarios`, `PUT /api/usuarios/{id}`, `PATCH /api/usuarios/{id}/senha`, `GET /api/usuarios/motoboys` |
+| Usuários | `GET /api/usuarios/me`, `GET/POST /api/usuarios`, `PUT /api/usuarios/{id}` (nome, telefone, ativo), `PATCH /api/usuarios/me/senha` (exige a senha atual, devolve token novo), `PATCH /api/usuarios/{id}/senha` (gestor/dono redefine), `GET /api/usuarios/motoboys` |
 | Valores | `GET/PUT /api/configuracao-pagamento` |
 | Jornadas | `POST /api/jornadas`, `PUT /api/jornadas/{id}`, `PATCH /api/jornadas/{id}/status`, `DELETE /api/jornadas/{id}`, `GET /api/jornadas?inicio&fim`, `GET /api/jornadas/pendentes` |
 | Motoboy | `GET /api/motoboy/painel`, `GET /api/motoboy/ganhos?mes=2027-01`, `GET /api/motoboy/vales?inicio&fim` |
 | Vales | `POST /api/vales`, `PUT /api/vales/{id}`, `PATCH /api/vales/{id}/status`, `DELETE /api/vales/{id}`, `GET /api/vales?inicio&fim`, `GET /api/vales/pendentes` |
 | Folha | `GET /api/folhas/semanal?data`, `GET /api/folhas/semanal/exportacao?data&formato=PDF\|XLSX` |
 | Estoque | `GET/POST /api/estoque/itens`, `PUT/DELETE /api/estoque/itens/{id}`, `POST/GET /api/estoque/contagens`, `GET /api/estoque/contagens/ultima?tipo`, `GET /api/estoque/contagens/{id}`, `GET /api/estoque/contagens/{id}/exportacao`, `GET /api/estoque/lista-compras`, `GET /api/estoque/lista-compras/exportacao` |
-| Financeiro | `GET/POST /api/financeiro/lancamentos`, `PUT/DELETE /api/financeiro/lancamentos/{id}`, `GET /api/financeiro/dashboard?inicio&fim`, `GET /api/financeiro/exportacao`, `GET /api/financeiro/resumo-gestor` |
+| Financeiro | `GET/POST /api/financeiro/lancamentos`, `PUT/DELETE /api/financeiro/lancamentos/{id}`, `GET /api/financeiro/dashboard?inicio&fim`, `GET /api/financeiro/exportacao`, `GET /api/financeiro/resumo-gestor`, `GET /api/financeiro/categorias?tipo` |
 
 Erros seguem um corpo único: `timestamp`, `status`, `message`, `path`, `errors` (400 validação, 401, 403, 404, 409 duplicidade, 422 regra de negócio).
+
+## Segurança
+
+- Sessão: JWT HS256 com a versão do token (`ver`). Desativar um usuário, trocar a senha ou suspender a empresa derruba os tokens já emitidos (cache de 30 s por usuário).
+- Login: no máximo 5 senhas erradas por e-mail e 20 por IP a cada 15 min (429 + `Retry-After`). O tempo de resposta é o mesmo para e-mail existente ou não.
+- Multi-tenant: toda consulta filtra pela empresa do token; recurso de outra empresa responde 404.
+- Erros sempre no formato `{timestamp, status, message, path, errors}`; nada de stack trace.
+
+A revisão completa, com o que foi encontrado e corrigido, está em [`docs/revisao-2026-12.md`](docs/revisao-2026-12.md).
 
 ## Rodando localmente
 
