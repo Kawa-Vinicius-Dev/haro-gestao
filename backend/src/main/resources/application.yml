@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: haro-gestao-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/haro_gestao}
+    username: ${DATABASE_USERNAME:haro}
+    password: ${DATABASE_PASSWORD:haro}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        # Carrega coleções (turnos da jornada, itens da contagem) em lote: evita N+1 nas listagens.
+        default_batch_fetch_size: 100
+  flyway:
+    enabled: true
+
+server:
+  port: ${PORT:8080}
+  # Atrás do Caddy: usa X-Forwarded-For/Proto para IP real (limite de login) e URLs em https.
+  forward-headers-strategy: native
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  timezone: ${APP_TIMEZONE:America/Sao_Paulo}
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:720}
+    issuer: haro-gestao
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  super-admin:
+    email: ${SUPER_ADMIN_EMAIL:}
+    password: ${SUPER_ADMIN_PASSWORD:}
+    name: ${SUPER_ADMIN_NAME:Super Admin}
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
