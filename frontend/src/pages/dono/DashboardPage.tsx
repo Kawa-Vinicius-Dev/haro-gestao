@@ -5,7 +5,8 @@ import { ArrowDownRight, ArrowUpRight, Bike, TrendingDown, TrendingUp, Wallet } 
 import { api } from '@/api/client'
 import type { DashboardFinanceiro, ResumoGestor } from '@/api/types'
 import { PeriodoPicker, periodoDe } from '@/components/PeriodoPicker'
-import { Card, ErrorBox, PageHeader, Spinner, Stat, cx } from '@/components/ui'
+import { Link } from 'react-router'
+import { Card, CardHeader, EmptyState, ErrorBox, PageHeader, Stat, StatsSkeleton, cx } from '@/components/ui'
 import { formatBRL, formatData, formatDataCurta, variacaoPercentual } from '@/lib/format'
 
 const COR_RECEITA = '#059669'
@@ -22,18 +23,22 @@ export function DashboardPage() {
 
   return (
     <div>
-      <PageHeader title="Visão geral" subtitle={q.data && `${formatData(q.data.inicio)} a ${formatData(q.data.fim)}`} />
+      <PageHeader title="Visão geral" subtitle={q.data && `${formatData(q.data.inicio)} a ${formatData(q.data.fim)}`}
+        actions={<Link to="/dono/financeiro" className="text-sm font-semibold text-brand-700 hover:underline">Lançar receita ou despesa →</Link>} />
       <div className="mb-5"><PeriodoPicker value={periodo} onChange={setPeriodo} /></div>
 
-      {q.isPending ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : <Conteudo d={q.data} />}
+      {q.isPending ? <StatsSkeleton /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : <Conteudo d={q.data} />}
 
       {resumo.data && (
-        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <>
+        <h2 className="mt-8 mb-3 font-semibold text-stone-900">Operação da loja</h2>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Turnos aguardando aprovação" value={resumo.data.jornadasPendentes} tone={resumo.data.jornadasPendentes ? 'warn' : 'default'} />
           <Stat label="Vales aguardando aprovação" value={resumo.data.valesPendentes} tone={resumo.data.valesPendentes ? 'warn' : 'default'} />
           <Stat label="Motoboys na semana" value={formatBRL(resumo.data.custoMotoboysSemana)} hint="inclui pendentes" />
           <Stat label="Itens abaixo do mínimo" value={resumo.data.itensAbaixoDoMinimo} tone={resumo.data.itensAbaixoDoMinimo ? 'bad' : 'good'} />
         </div>
+        </>
       )}
     </div>
   )
@@ -43,6 +48,15 @@ function Conteudo({ d }: { d: DashboardFinanceiro }) {
   const margem = d.receitas > 0 ? (d.saldo / d.receitas) * 100 : null
   const serie = d.porDia.map((p) => ({ ...p, dia: formatDataCurta(p.data) }))
   const maiorDespesa = Math.max(1, ...d.despesasPorCategoria.map((c) => c.valor))
+
+  const vazio = d.receitas === 0 && d.despesasTotais === 0
+  if (vazio) {
+    return (
+      <EmptyState title="Ainda sem movimento neste período" action={<Link to="/dono/financeiro" className="text-sm font-semibold text-brand-700">Fazer o primeiro lançamento →</Link>}>
+        Lance receitas e despesas e o custo dos motoboys entra sozinho a partir dos turnos aprovados.
+      </EmptyState>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -59,14 +73,14 @@ function Conteudo({ d }: { d: DashboardFinanceiro }) {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <h2 className="mb-3 font-semibold">Receitas x despesas por dia</h2>
+          <CardHeader title="Receitas x despesas por dia" />
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={serie} margin={{ left: -12, right: 4 }}>
                 <CartesianGrid vertical={false} stroke="#e7e5e4" />
                 <XAxis dataKey="dia" tickLine={false} axisLine={false} fontSize={11} interval="preserveStartEnd" />
                 <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
-                <Tooltip formatter={(v) => formatBRL(Number(v))} cursor={{ fill: '#f5f5f4' }} />
+                <Tooltip formatter={(v) => formatBRL(Number(v))} cursor={{ fill: '#f5f5f4' }} contentStyle={{ borderRadius: 12, border: '1px solid #e7e5e4', fontSize: 12 }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="receitas" name="Receitas" fill={COR_RECEITA} radius={[4, 4, 0, 0]} maxBarSize={24} />
                 <Bar dataKey="despesas" name="Despesas" fill={COR_DESPESA} radius={[4, 4, 0, 0]} maxBarSize={24} />
@@ -76,14 +90,14 @@ function Conteudo({ d }: { d: DashboardFinanceiro }) {
         </Card>
 
         <Card>
-          <h2 className="mb-3 font-semibold">Para onde vai o dinheiro</h2>
+          <CardHeader title="Para onde vai o dinheiro" subtitle="despesas por categoria" />
           {d.despesasPorCategoria.length === 0 ? <p className="text-sm text-stone-500">Sem despesas no período.</p> : (
             <ul className="flex flex-col gap-3">
               {d.despesasPorCategoria.map((c) => (
                 <li key={c.categoria}>
                   <div className="mb-1 flex justify-between text-sm">
                     <span>{c.categoria}</span>
-                    <span className="font-semibold tabular-nums">{formatBRL(c.valor)}</span>
+                    <span className="font-semibold tabular-nums">{formatBRL(c.valor)} <span className="font-normal text-stone-400">{d.despesasTotais > 0 ? `${Math.round((c.valor / d.despesasTotais) * 100)}%` : ''}</span></span>
                   </div>
                   <div className="h-2 rounded-full bg-stone-100">
                     <div className="h-2 rounded-full bg-brand-500" style={{ width: `${(c.valor / maiorDespesa) * 100}%` }} />

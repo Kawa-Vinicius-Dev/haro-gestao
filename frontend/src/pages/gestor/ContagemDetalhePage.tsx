@@ -1,36 +1,31 @@
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ArrowDown, ArrowUp, FileDown } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp } from 'lucide-react'
 import { api } from '@/api/client'
 import type { ContagemDetalhe } from '@/api/types'
-import { useToast } from '@/components/toast'
-import { Button, Card, ErrorBox, PageHeader, Spinner, Stat, cx } from '@/components/ui'
+import { ExportButtons } from '@/components/ExportButtons'
+import { Card, ErrorBox, ListSkeleton, PageHeader, Stat, cx } from '@/components/ui'
 import { formatBRL, formatDataHora, formatNum } from '@/lib/format'
 
 export function ContagemDetalhePage() {
   const { id } = useParams()
-  const toast = useToast()
   const q = useQuery({ queryKey: ['estoque', 'contagem', id], queryFn: () => api.get<ContagemDetalhe>(`/estoque/contagens/${id}`) })
-  const exportar = (formato: 'PDF' | 'XLSX') => api.download(`/estoque/contagens/${id}/exportacao`, { formato }).catch(toast.erro)
-
-  if (q.isPending) return <Spinner />
-  if (q.error) return <ErrorBox error={q.error} />
+  if (q.isPending) return <ListSkeleton rows={6} />
+  if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
   const c = q.data
   return (
     <div>
       <PageHeader title={`Contagem ${c.tipo === 'DIARIA' ? 'diária' : 'semanal'}`}
+        back={<Link to="/gestor/estoque" className="mb-1 inline-flex items-center gap-1 text-sm text-stone-500 hover:text-stone-800"><ArrowLeft className="size-4" /> Estoque</Link>}
         subtitle={<>Feita em {formatDataHora(c.realizadaEm)} por <b>{c.responsavel}</b>{c.contagemAnteriorEm && ` · comparada com ${formatDataHora(c.contagemAnteriorEm)}`}</>}
-        actions={<>
-          <Button variant="secondary" icon={<FileDown className="size-4" />} onClick={() => exportar('PDF')}>PDF</Button>
-          <Button variant="secondary" icon={<FileDown className="size-4" />} onClick={() => exportar('XLSX')}>Excel</Button>
-        </>} />
+        actions={<ExportButtons path={`/estoque/contagens/${id}/exportacao`} />} />
       <div className="mb-4 grid grid-cols-3 gap-3">
         <Stat label="Itens" value={c.itens.length} />
         <Stat label="Abaixo do mínimo" value={c.itensAbaixoDoMinimo} tone={c.itensAbaixoDoMinimo ? 'bad' : 'good'} />
         <Stat label="Valor em estoque" value={formatBRL(c.valorTotal)} />
       </div>
       {c.observacao && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{c.observacao}</p>}
-      <Card className="overflow-x-auto p-0 sm:p-0">
+      <Card padded={false} className="overflow-x-auto">
         <table className="w-full min-w-[520px] text-sm">
           <thead className="bg-stone-50 text-xs uppercase text-stone-500">
             <tr>

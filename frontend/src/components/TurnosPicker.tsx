@@ -1,6 +1,7 @@
 import { Minus, Plus, Sun, Sunset, Moon } from 'lucide-react'
 import type { ConfiguracaoPagamento, TipoTurno } from '@/api/types'
 import { formatBRL } from '@/lib/format'
+import { mascararInteiro } from '@/lib/mask'
 import { cx } from './ui'
 
 const META: Record<TipoTurno, { rotulo: string; icon: typeof Sun; campo: keyof ConfiguracaoPagamento }> = {
@@ -43,28 +44,43 @@ export function TurnosPicker({ value, onChange, config, disabled }: {
   )
 }
 
-export function Stepper({ value, onChange, disabled, label }: { value: number; onChange: (v: number) => void; disabled?: boolean; label: string }) {
+export function Stepper({ value, onChange, disabled, label, max = 500, atalhos = [5, 10] }: {
+  value: number
+  onChange: (v: number) => void
+  disabled?: boolean
+  label: string
+  max?: number
+  /** Botões de soma rápida (+5, +10): no fim do dia ninguém quer tocar 30 vezes no "+". */
+  atalhos?: number[]
+}) {
+  const limitar = (v: number) => Math.max(0, Math.min(max, v))
   return (
-    <div className="flex items-center gap-3">
-      <button type="button" disabled={disabled || value <= 0} onClick={() => onChange(Math.max(0, value - 1))}
-        className="flex size-12 items-center justify-center rounded-2xl bg-white ring-1 ring-stone-300 disabled:opacity-40" aria-label="Diminuir">
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" disabled={disabled || value <= 0} onClick={() => onChange(limitar(value - 1))}
+        className="flex size-12 items-center justify-center rounded-2xl bg-white ring-1 ring-stone-300 transition active:scale-95 disabled:opacity-40" aria-label="Diminuir">
         <Minus className="size-5" />
       </button>
       <input
-        type="number"
+        type="text"
         inputMode="numeric"
+        pattern="[0-9]*"
         aria-label={label}
-        min={0}
-        max={500}
         disabled={disabled}
-        value={value}
-        onChange={(e) => onChange(Math.max(0, Math.min(500, Number(e.target.value) || 0)))}
-        className="h-12 w-24 rounded-2xl border-0 text-center text-2xl font-bold tabular-nums ring-1 ring-stone-300 focus:ring-2 focus:ring-brand-500 focus:outline-none"
+        value={String(value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => onChange(limitar(Number(mascararInteiro(e.target.value, max) || 0)))}
+        className="h-12 w-20 rounded-2xl border-0 text-center text-2xl font-bold tabular-nums ring-1 ring-stone-300 focus:ring-2 focus:ring-brand-500 focus:outline-none"
       />
-      <button type="button" disabled={disabled} onClick={() => onChange(Math.min(500, value + 1))}
-        className="flex size-12 items-center justify-center rounded-2xl bg-brand-600 text-white disabled:opacity-40" aria-label="Aumentar">
+      <button type="button" disabled={disabled || value >= max} onClick={() => onChange(limitar(value + 1))}
+        className="flex size-12 items-center justify-center rounded-2xl bg-brand-600 text-white transition active:scale-95 disabled:opacity-40" aria-label="Aumentar">
         <Plus className="size-5" />
       </button>
+      {atalhos.map((n) => (
+        <button key={n} type="button" disabled={disabled || value >= max} onClick={() => onChange(limitar(value + n))}
+          className="h-12 rounded-2xl px-3 text-sm font-semibold text-brand-700 ring-1 ring-brand-200 transition active:scale-95 disabled:opacity-40">
+          +{n}
+        </button>
+      ))}
     </div>
   )
 }

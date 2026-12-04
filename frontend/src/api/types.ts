@@ -8,6 +8,7 @@ export interface Usuario {
   id: number
   nome: string
   email: string
+  telefone: string | null
   papel: Papel
   ativo: boolean
   empresaId: number | null

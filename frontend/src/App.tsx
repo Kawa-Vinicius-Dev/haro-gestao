@@ -16,6 +16,7 @@ import { ContagemDetalhePage } from '@/pages/gestor/ContagemDetalhePage'
 import { ListaComprasPage } from '@/pages/gestor/ListaComprasPage'
 import { EquipePage } from '@/pages/gestor/EquipePage'
 import { ValoresPage } from '@/pages/gestor/ValoresPage'
+import { ContaPage } from '@/pages/conta/ContaPage'
 import { lazy, type ReactNode } from 'react'
 const EmpresasPage = lazy(() => import('@/pages/admin/EmpresasPage').then((m) => ({ default: m.EmpresasPage })))
 const RelatoriosPage = lazy(() => import('@/pages/dono/RelatoriosPage').then((m) => ({ default: m.RelatoriosPage })))
@@ -38,7 +39,14 @@ function Somente({ visoes, children }: { visoes: Visao[]; children: ReactNode })
 
 export function App() {
   const { usuario, visao, carregando } = useAuth()
-  if (carregando) return <Spinner />
+  if (carregando) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4">
+        <img src="/favicon.svg" alt="" className="size-14 animate-pulse rounded-2xl" />
+        <Spinner label="Abrindo…" />
+      </div>
+    )
+  }
   if (!usuario || !visao) {
     return (
       <Routes>
@@ -64,6 +72,8 @@ export function App() {
         <Route path="gestor/estoque/compras" element={<Somente visoes={gestor}><ListaComprasPage /></Somente>} />
         <Route path="gestor/equipe" element={<Somente visoes={gestor}><EquipePage /></Somente>} />
         <Route path="gestor/valores" element={<Somente visoes={gestor}><ValoresPage /></Somente>} />
+
+        <Route path="conta" element={<ContaPage />} />
 
         <Route path="dono/financeiro" element={<Somente visoes={['DONO']}><LancamentosPage /></Somente>} />
         <Route path="dono/relatorios" element={<Somente visoes={['DONO']}><RelatoriosPage /></Somente>} />

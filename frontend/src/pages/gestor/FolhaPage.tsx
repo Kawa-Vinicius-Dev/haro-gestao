@@ -1,50 +1,72 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, FileDown, Printer } from 'lucide-react'
+import { AlertTriangle, ClipboardList, Printer } from 'lucide-react'
 import { api } from '@/api/client'
 import type { FolhaSemanal } from '@/api/types'
 import { SemanaNav } from '@/components/SemanaNav'
-import { useToast } from '@/components/toast'
-import { Button, Card, EmptyState, ErrorBox, PageHeader, Spinner, Stat, StatusBadge } from '@/components/ui'
-import { formatBRL, formatData, formatDataCurta, formatDiaSemana, hojeISO, inicioSemanaPagamento } from '@/lib/format'
+import { ExportButtons } from '@/components/ExportButtons'
+import { Avatar, Button, Card, EmptyState, ErrorBox, ListSkeleton, PageHeader, Stat, StatusBadge } from '@/components/ui'
+import { formatBRL, formatData, formatDataCurta, formatDiaSemana, hojeISO, inicioSemanaPagamento, rotuloTurno } from '@/lib/format'
 
 export function FolhaPage() {
-  const toast = useToast()
   const [inicio, setInicio] = useState(() => inicioSemanaPagamento(hojeISO()))
   const q = useQuery({ queryKey: ['folha', inicio], queryFn: () => api.get<FolhaSemanal>('/folhas/semanal', { data: inicio }) })
-  const exportar = (formato: 'PDF' | 'XLSX') =>
-    api.download('/folhas/semanal/exportacao', { data: inicio, formato }).catch(toast.erro)
 
   return (
     <div>
       <PageHeader title="Folha semanal" subtitle={q.data && `Pagamento em ${formatData(q.data.dataPagamento)}`}
         actions={<>
-          <Button variant="secondary" icon={<FileDown className="size-4" />} onClick={() => exportar('PDF')}>PDF</Button>
-          <Button variant="secondary" icon={<FileDown className="size-4" />} onClick={() => exportar('XLSX')}>Excel</Button>
+          <ExportButtons path="/folhas/semanal/exportacao" query={{ data: inicio }} />
           <Button variant="ghost" className="hidden sm:inline-flex" icon={<Printer className="size-4" />} onClick={() => window.print()}>Imprimir</Button>
         </>} />
       <div className="no-print mb-4"><SemanaNav inicio={inicio} onChange={setInicio} /></div>
 
-      {q.isPending ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
+      {q.isPending ? <ListSkeleton /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
         <>
-          <div className="mb-5 grid grid-cols-3 gap-3">
-            <Stat label="Total a pagar" value={formatBRL(q.data.totalGeral)} tone="good" />
-            <Stat label="Entregas" value={q.data.totalEntregas} />
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Stat label="Total a pagar" value={formatBRL(q.data.totalGeral)} tone="good" className="col-span-3 sm:col-span-1" />
+            <Stat label="Entregas" value={q.data.totalEntregas} className="max-sm:col-span-1" />
             <Stat label="Vales" value={formatBRL(q.data.totalVales)} hint="não descontados" />
           </div>
-          {q.data.motoboys.length === 0 ? <EmptyState title="Nenhum turno nesta semana" /> : (
+          {q.data.motoboys.length === 0 ? <EmptyState icon={<ClipboardList className="size-6" />} title="Nenhum turno nesta semana" /> : (
             <div className="flex flex-col gap-4">
               {q.data.motoboys.map((m) => (
-                <Card key={m.motoboyId} className="p-0 sm:p-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-4 py-3">
-                    <h2 className="font-semibold">{m.nome}</h2>
-                    {m.diasPendentes > 0 && (
-                      <span className="flex items-center gap-1 text-xs font-medium text-amber-700">
-                        <AlertTriangle className="size-3.5" /> {m.diasPendentes} dia(s) aguardando aprovação
-                      </span>
-                    )}
+                <Card key={m.motoboyId} padded={false} className="break-inside-avoid overflow-hidden">
+                  <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3">
+                    <Avatar nome={m.nome} />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-semibold">{m.nome}</h2>
+                      {m.diasPendentes > 0 ? (
+                        <p className="flex items-center gap-1 text-xs font-medium text-amber-700">
+                          <AlertTriangle className="size-3.5" /> {m.diasPendentes} {m.diasPendentes === 1 ? 'dia aguardando' : 'dias aguardando'} aprovação
+                        </p>
+                      ) : <p className="text-xs text-stone-500">{m.dias.length} {m.dias.length === 1 ? 'dia' : 'dias'} · {m.totalEntregas} entregas</p>}
+                    </div>
+                    <div className="text-right">
+                      <p className="text-lg font-bold text-emerald-700 tabular-nums">{formatBRL(m.total)}</p>
+                      {m.totalVales > 0 && <p className="text-xs text-stone-500">vales {formatBRL(m.totalVales)}</p>}
+                    </div>
                   </div>
-                  <div className="overflow-x-auto">
+                  {/* Celular: um cartão por dia. */}
+                  <div className="divide-y divide-stone-100 sm:hidden print:hidden">
+                    {m.dias.map((d) => (
+                      <div key={d.jornadaId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                        <div className="w-11 text-center">
+                          <p className="text-[11px] text-stone-500 uppercase">{formatDiaSemana(d.data)}</p>
+                          <p className="font-semibold">{formatDataCurta(d.data)}</p>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate">{(Object.keys(d.turnos) as (keyof typeof d.turnos)[]).map((t) => rotuloTurno(t)).join(' + ') || '—'}</p>
+                          <p className="text-xs text-stone-500">{d.entregas} entregas · {formatBRL(d.valorEntregas)}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-semibold tabular-nums">{formatBRL(d.total)}</p>
+                          {d.status !== 'APROVADO' && <StatusBadge status={d.status} />}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden overflow-x-auto sm:block print:block">
                     <table className="w-full min-w-[620px] table-fixed text-sm">
                       <thead className="bg-stone-50 text-xs uppercase text-stone-500">
                         <tr>

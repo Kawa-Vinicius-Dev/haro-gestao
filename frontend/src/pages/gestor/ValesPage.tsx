@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Check, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react'
 import { api } from '@/api/client'
 import { invalidarOperacional, useDecisao, useMotoboys } from '@/api/hooks'
 import type { Vale } from '@/api/types'
 import { SemanaNav } from '@/components/SemanaNav'
 import { useToast } from '@/components/toast'
-import { Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Sheet, Spinner, StatusBadge, Textarea } from '@/components/ui'
+import { Avatar, Button, Card, EmptyState, ErrorBox, Field, IconButton, Input, ListSkeleton, PageHeader, Select, Sheet, Stat, StatusBadge, Textarea } from '@/components/ui'
+import { MoneyInput } from '@/components/inputs'
+import { useConfirm } from '@/components/confirm'
 import { addDays, formatBRL, formatDataCurta, hojeISO, inicioSemanaPagamento } from '@/lib/format'
 
 export function ValesPage() {
@@ -22,30 +24,49 @@ export function ValesPage() {
     onError: toast.erro,
   })
 
+  const confirmar = useConfirm()
   const total = q.data?.filter((v) => v.status === 'APROVADO').reduce((s, v) => s + v.valor, 0) ?? 0
+  const pendente = q.data?.filter((v) => v.status === 'PENDENTE').reduce((s, v) => s + v.valor, 0) ?? 0
+
+  async function remover(v: Vale) {
+    if (await confirmar({ titulo: 'Excluir vale?', mensagem: `Vale de ${formatBRL(v.valor)} de ${v.motoboyNome} em ${formatDataCurta(v.data)}.`, confirmar: 'Excluir', perigo: true })) {
+      excluir.mutate(v.id)
+    }
+  }
 
   return (
     <div>
-      <PageHeader title="Vales" subtitle={`Aprovados na semana: ${formatBRL(total)} (não são descontados da folha)`}
+      <PageHeader title="Vales" subtitle="Adiantamentos dos motoboys. Não são descontados automaticamente da folha."
         actions={<Button icon={<Plus className="size-4" />} onClick={() => setForm({ aberto: true })}>Lançar vale</Button>} />
       <div className="mb-4"><SemanaNav inicio={inicio} onChange={setInicio} /></div>
-      {q.isPending ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : q.data.length === 0 ? <EmptyState title="Nenhum vale nesta semana" /> : (
-        <Card className="divide-y divide-stone-100 p-0 sm:p-0">
+      {q.data && q.data.length > 0 && (
+        <div className="mb-4 grid grid-cols-2 gap-3">
+          <Stat label="Aprovados na semana" value={formatBRL(total)} tone="good" />
+          <Stat label="Aguardando aprovação" value={formatBRL(pendente)} tone={pendente ? 'warn' : 'default'} />
+        </div>
+      )}
+      {q.isPending ? <ListSkeleton /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : q.data.length === 0 ? (
+        <EmptyState icon={<Wallet className="size-6" />} title="Nenhum vale nesta semana" />
+      ) : (
+        <Card padded={false} className="divide-y divide-stone-100">
           {q.data.map((v) => (
-            <div key={v.id} className="flex items-center gap-3 px-4 py-3">
+            <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap">
+              <Avatar nome={v.motoboyNome} />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{v.motoboyNome} · {formatBRL(v.valor)}</p>
+                <p className="truncate font-medium">{v.motoboyNome}</p>
                 <p className="truncate text-xs text-stone-500">{formatDataCurta(v.data)}{v.observacao ? ` · ${v.observacao}` : ''}</p>
               </div>
-              <StatusBadge status={v.status} />
-              <div className="flex shrink-0">
+              <div className="text-right">
+                <p className="font-semibold tabular-nums">{formatBRL(v.valor)}</p>
+                <StatusBadge status={v.status} />
+              </div>
+              <div className="flex w-full shrink-0 justify-end gap-1 sm:w-auto">
                 {v.status === 'PENDENTE' && <>
-                  <button className="rounded-lg p-2 text-emerald-600 hover:bg-emerald-50" aria-label="Aprovar" onClick={() => decidir.mutate({ id: v.id, status: 'APROVADO' })}><Check className="size-4" /></button>
-                  <button className="rounded-lg p-2 text-red-600 hover:bg-red-50" aria-label="Rejeitar" onClick={() => decidir.mutate({ id: v.id, status: 'REJEITADO' })}><X className="size-4" /></button>
+                  <Button size="sm" variant="success" icon={<Check className="size-4" />} onClick={() => decidir.mutate({ id: v.id, status: 'APROVADO' })}>Aprovar</Button>
+                  <IconButton label="Rejeitar" tone="danger" onClick={() => decidir.mutate({ id: v.id, status: 'REJEITADO' })}><X className="size-4" /></IconButton>
                 </>}
-                <button className="rounded-lg p-2 text-stone-500 hover:bg-stone-100" aria-label="Editar" onClick={() => setForm({ aberto: true, vale: v })}><Pencil className="size-4" /></button>
-                <button className="rounded-lg p-2 text-red-600 hover:bg-red-50" aria-label="Excluir"
-                  onClick={() => window.confirm(`Excluir o vale de ${v.motoboyNome}?`) && excluir.mutate(v.id)}><Trash2 className="size-4" /></button>
+                <IconButton label="Editar" onClick={() => setForm({ aberto: true, vale: v })}><Pencil className="size-4" /></IconButton>
+                <IconButton label="Excluir" tone="danger" onClick={() => remover(v)}><Trash2 className="size-4" /></IconButton>
               </div>
             </div>
           ))}
@@ -62,11 +83,11 @@ function ValeForm({ vale, onClose }: { vale?: Vale; onClose: () => void }) {
   const motoboys = useMotoboys()
   const [motoboyId, setMotoboyId] = useState(vale ? String(vale.motoboyId) : '')
   const [data, setData] = useState(vale?.data ?? hojeISO())
-  const [valor, setValor] = useState(vale ? String(vale.valor).replace('.', ',') : '')
+  const [valor, setValor] = useState<number | null>(vale?.valor ?? null)
   const [obs, setObs] = useState(vale?.observacao ?? '')
   const salvar = useMutation({
     mutationFn: () => {
-      const body = { motoboyId: Number(motoboyId), data, valor: Number(valor.replace(',', '.')), observacao: obs || null }
+      const body = { motoboyId: Number(motoboyId), data, valor, observacao: obs.trim() || null }
       return vale ? api.put<Vale>(`/vales/${vale.id}`, body) : api.post<Vale>('/vales', body)
     },
     onSuccess: () => { toast.ok('Vale salvo'); invalidarOperacional(qc); onClose() },
@@ -75,15 +96,15 @@ function ValeForm({ vale, onClose }: { vale?: Vale; onClose: () => void }) {
     <Sheet open onClose={onClose} title={vale ? 'Editar vale' : 'Lançar vale'}
       footer={<Button className="flex-1" size="lg" loading={salvar.isPending} disabled={!valor || !motoboyId} onClick={() => salvar.mutate()}>Salvar</Button>}>
       <div className="flex flex-col gap-4">
-        <Field label="Motoboy">
+        <Field label="Motoboy" required hint={!vale ? 'Lançado por você, o vale já entra aprovado.' : undefined}>
           <Select value={motoboyId} disabled={!!vale} onChange={(e) => setMotoboyId(e.target.value)}>
             <option value="">Selecione…</option>
             {motoboys.data?.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
           </Select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Data"><Input type="date" value={data} onChange={(e) => setData(e.target.value)} /></Field>
-          <Field label="Valor (R$)"><Input inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} /></Field>
+          <Field label="Data" required><Input type="date" max={hojeISO()} value={data} onChange={(e) => setData(e.target.value)} /></Field>
+          <Field label="Valor" required><MoneyInput value={valor} onChange={setValor} /></Field>
         </div>
         <Field label="Observação"><Textarea value={obs} onChange={(e) => setObs(e.target.value)} maxLength={500} placeholder="Ex.: gasolina, adiantamento" /></Field>
         <ErrorBox error={salvar.error} />

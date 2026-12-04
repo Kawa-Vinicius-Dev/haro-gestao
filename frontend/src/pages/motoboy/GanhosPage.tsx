@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { api } from '@/api/client'
 import type { GanhoMensal } from '@/api/types'
-import { Card, EmptyState, ErrorBox, PageHeader, Spinner, Stat, StatusBadge } from '@/components/ui'
+import { Card, EmptyState, ErrorBox, ListSkeleton, PageHeader, Stat, StatusBadge } from '@/components/ui'
 import { formatBRL, formatDataCurta, formatDiaSemana, rotuloTurno } from '@/lib/format'
 
 function mesAtual() {
@@ -31,18 +31,17 @@ export function GanhosPage() {
         <span className="font-semibold capitalize">{nomeMes}</span>
         <button className="rounded-xl p-2 hover:bg-stone-100 disabled:opacity-30" disabled={mes >= mesAtual()} onClick={() => setMes(deslocar(mes, 1))} aria-label="Próximo mês"><ChevronRight /></button>
       </div>
-      {q.isPending ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
+      {q.isPending ? <ListSkeleton /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
-            <Stat label="Total do mês" value={formatBRL(q.data.total)} tone="good" />
-            <Stat label="Dias trabalhados" value={q.data.diasTrabalhados} />
-            <Stat label="Turnos" value={formatBRL(q.data.valorTurnos)} />
+            <Stat label="Total do mês" value={formatBRL(q.data.total)} tone="good" className="col-span-2" />
+            <Stat label="Turnos" value={formatBRL(q.data.valorTurnos)} hint={`${q.data.diasTrabalhados} dias trabalhados`} />
             <Stat label="Entregas" value={q.data.entregas} hint={formatBRL(q.data.valorEntregas)} />
           </div>
           {q.data.jornadas.length === 0 ? (
             <EmptyState title="Nenhum registro neste mês" />
           ) : (
-            <Card className="divide-y divide-stone-100 p-0 sm:p-0">
+            <Card padded={false} className="divide-y divide-stone-100">
               {q.data.jornadas.map((j) => (
                 <div key={j.id} className="flex items-center gap-3 px-4 py-3">
                   <div className="w-12 text-center">

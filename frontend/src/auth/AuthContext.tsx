@@ -13,6 +13,8 @@ interface AuthState {
   podeTrocarVisao: boolean
   trocarVisao: (v: Visao) => void
   entrar: (email: string, senha: string) => Promise<Usuario>
+  /** Troca o token atual (ex.: depois de trocar a própria senha, que encerra as outras sessões). */
+  renovarSessao: (r: LoginResponse) => void
   sair: () => void
 }
 
@@ -65,6 +67,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return r.usuario
   }, [])
 
+  const renovarSessao = useCallback((r: LoginResponse) => {
+    tokenStorage.set(r.token)
+    setUsuario(r.usuario)
+  }, [])
+
   const trocarVisao = useCallback((v: Visao) => {
     setVisao(v)
     try {
@@ -82,9 +89,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       podeTrocarVisao: usuario?.papel === 'DONO',
       trocarVisao,
       entrar,
+      renovarSessao,
       sair,
     }),
-    [usuario, carregando, visao, trocarVisao, entrar, sair],
+    [usuario, carregando, visao, trocarVisao, entrar, renovarSessao, sair],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

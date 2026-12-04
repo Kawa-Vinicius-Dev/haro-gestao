@@ -4,7 +4,9 @@ import { Building2, Plus } from 'lucide-react'
 import { api } from '@/api/client'
 import type { Empresa } from '@/api/types'
 import { useToast } from '@/components/toast'
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, Sheet, Spinner } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, ListSkeleton, PageHeader, Sheet } from '@/components/ui'
+import { PasswordInput } from '@/components/inputs'
+import { useConfirm } from '@/components/confirm'
 import { formatDataHora } from '@/lib/format'
 
 export function EmpresasPage() {
@@ -12,6 +14,7 @@ export function EmpresasPage() {
   const toast = useToast()
   const [novo, setNovo] = useState(false)
   const q = useQuery({ queryKey: ['empresas'], queryFn: () => api.get<Empresa[]>('/admin/empresas') })
+  const confirmar = useConfirm()
   const alternar = useMutation({
     mutationFn: (e: Empresa) => api.put(`/admin/empresas/${e.id}`, { nome: e.nome, ativa: !e.ativa }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['empresas'] }),
@@ -21,10 +24,10 @@ export function EmpresasPage() {
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Empresas clientes" subtitle="Cada empresa tem seus dados isolados e um dono responsável."
         actions={<Button icon={<Plus className="size-4" />} onClick={() => setNovo(true)}>Nova empresa</Button>} />
-      {q.isPending ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : q.data.length === 0 ? (
+      {q.isPending ? <ListSkeleton /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : q.data.length === 0 ? (
         <EmptyState icon={<Building2 className="size-8" />} title="Nenhuma empresa ainda" />
       ) : (
-        <Card className="divide-y divide-stone-100 p-0 sm:p-0">
+        <Card padded={false} className="divide-y divide-stone-100">
           {q.data.map((e) => (
             <div key={e.id} className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
@@ -32,7 +35,9 @@ export function EmpresasPage() {
                 <p className="text-xs text-stone-500">desde {formatDataHora(e.criadoEm)}</p>
               </div>
               <Badge className={e.ativa ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : undefined}>{e.ativa ? 'Ativa' : 'Suspensa'}</Badge>
-              <Button size="sm" variant={e.ativa ? 'danger' : 'secondary'} onClick={() => alternar.mutate(e)}>{e.ativa ? 'Suspender' : 'Reativar'}</Button>
+              <Button size="sm" variant={e.ativa ? 'danger' : 'secondary'} onClick={async () => {
+                if (!e.ativa || await confirmar({ titulo: `Suspender ${e.nome}?`, mensagem: 'Todos os usuários da empresa perdem o acesso em até 30 segundos. Os dados são mantidos.', confirmar: 'Suspender', perigo: true })) alternar.mutate(e)
+              }}>{e.ativa ? 'Suspender' : 'Reativar'}</Button>
             </div>
           ))}
         </Card>
@@ -59,7 +64,7 @@ function NovaEmpresa({ onClose }: { onClose: () => void }) {
         <p className="text-sm font-medium text-stone-700">Dono</p>
         <Field label="Nome"><Input value={f.donoNome} onChange={set('donoNome')} /></Field>
         <Field label="E-mail"><Input type="email" value={f.donoEmail} onChange={set('donoEmail')} /></Field>
-        <Field label="Senha inicial"><Input value={f.donoSenha} onChange={set('donoSenha')} /></Field>
+        <Field label="Senha inicial" hint="Mínimo de 6 caracteres."><PasswordInput value={f.donoSenha} onChange={set('donoSenha')} autoComplete="new-password" /></Field>
         <p className="text-xs text-stone-500">A empresa começa com os valores padrão de turno (R$ 60 / 45 / 70 e R$ 1 por entrega), editáveis depois.</p>
         <ErrorBox error={criar.error} />
       </div>
