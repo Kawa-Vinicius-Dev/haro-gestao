@@ -10,6 +10,8 @@ public interface ItemEstoqueRepository extends JpaRepository<ItemEstoque, Long> 
 
     Optional<ItemEstoque> findByIdAndEmpresaIdAndAtivoTrue(Long id, Long empresaId);
 
+    List<ItemEstoque> findByIdInAndEmpresaIdAndAtivoTrue(java.util.Collection<Long> ids, Long empresaId);
+
     List<ItemEstoque> findByEmpresaIdAndAtivoTrueOrderByNomeAsc(Long empresaId);
 
     boolean existsByEmpresaIdAndNomeIgnoreCaseAndAtivoTrue(Long empresaId, String nome);

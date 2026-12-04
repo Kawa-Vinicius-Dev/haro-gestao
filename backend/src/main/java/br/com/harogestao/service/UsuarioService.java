@@ -2,7 +2,10 @@ package br.com.harogestao.service;
 
 import br.com.harogestao.domain.Papel;
 import br.com.harogestao.domain.Usuario;
+import br.com.harogestao.dto.auth.LoginResponse;
+import br.com.harogestao.dto.usuario.AlterarMinhaSenhaRequest;
 import br.com.harogestao.dto.usuario.AlterarSenhaRequest;
+import br.com.harogestao.dto.usuario.Telefone;
 import br.com.harogestao.dto.usuario.AtualizarUsuarioRequest;
 import br.com.harogestao.dto.usuario.CriarUsuarioRequest;
 import br.com.harogestao.dto.usuario.UsuarioResponse;
@@ -11,6 +14,7 @@ import br.com.harogestao.exception.ConflictException;
 import br.com.harogestao.exception.ResourceNotFoundException;
 import br.com.harogestao.repository.EmpresaRepository;
 import br.com.harogestao.repository.UsuarioRepository;
+import br.com.harogestao.security.SessaoService;
 import br.com.harogestao.security.UsuarioAutenticado;
 import br.com.harogestao.security.UsuarioAutenticadoProvider;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +44,8 @@ public class UsuarioService {
     private final EmpresaRepository empresaRepository;
     private final PasswordEncoder passwordEncoder;
     private final UsuarioAutenticadoProvider autenticado;
+    private final SessaoService sessaoService;
+    private final AuthService authService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -76,6 +82,7 @@ public class UsuarioService {
         usuario.setEmpresa(empresaRepository.getReferenceById(atual.empresaIdObrigatoria()));
         usuario.setNome(request.nome().trim());
         usuario.setEmail(email);
+        usuario.setTelefone(Telefone.normalizar(request.telefone()));
         usuario.setSenhaHash(passwordEncoder.encode(request.senha()));
         usuario.setPapel(request.papel());
         usuario.setCriadoEm(LocalDateTime.now(clock));
@@ -87,17 +94,48 @@ public class UsuarioService {
         UsuarioAutenticado atual = autenticado.atual();
         Usuario usuario = buscarGerenciavel(atual, id);
         usuario.setNome(request.nome().trim());
+        usuario.setTelefone(Telefone.normalizar(request.telefone()));
+        if (usuario.isAtivo() && !request.ativo()) {
+            usuario.revogarSessoes();
+            sessaoService.invalidar(usuario.getId());
+        }
         usuario.setAtivo(request.ativo());
         return UsuarioResponse.from(usuario);
     }
 
+    /** Dono ou gestor redefine a senha de quem gerencia; as sessões abertas dessa pessoa caem. */
     @Transactional
     public void alterarSenha(Long id, AlterarSenhaRequest request) {
         UsuarioAutenticado atual = autenticado.atual();
-        Usuario usuario = id.equals(atual.id())
-                ? usuarioRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Usuário", id))
-                : buscarGerenciavel(atual, id);
-        usuario.setSenhaHash(passwordEncoder.encode(request.novaSenha()));
+        if (id.equals(atual.id())) {
+            throw new BusinessRuleException("Para trocar a sua própria senha, use Minha conta");
+        }
+        trocarSenha(buscarGerenciavel(atual, id), request.novaSenha());
+    }
+
+    /**
+     * Troca a própria senha conferindo a atual. Encerra as outras sessões e devolve um token novo,
+     * para quem trocou continuar logado.
+     */
+    @Transactional
+    public LoginResponse alterarMinhaSenha(AlterarMinhaSenhaRequest request) {
+        Long id = autenticado.atual().id();
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário", id));
+        if (!passwordEncoder.matches(request.senhaAtual(), usuario.getSenhaHash())) {
+            throw new BusinessRuleException("A senha atual não confere");
+        }
+        if (request.senhaAtual().equals(request.novaSenha())) {
+            throw new BusinessRuleException("A nova senha precisa ser diferente da atual");
+        }
+        trocarSenha(usuario, request.novaSenha());
+        return authService.emitir(usuario);
+    }
+
+    private void trocarSenha(Usuario usuario, String novaSenha) {
+        usuario.setSenhaHash(passwordEncoder.encode(novaSenha));
+        usuario.revogarSessoes();
+        sessaoService.invalidar(usuario.getId());
     }
 
     /** Busca um motoboy ativo da empresa do usuário logado. */

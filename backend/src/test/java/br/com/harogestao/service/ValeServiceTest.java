@@ -58,6 +58,17 @@ class ValeServiceTest {
     }
 
     @Test
+    void gestorNaoLancaValeComDataFutura() {
+        when(autenticado.atual()).thenReturn(logado(gestor));
+        when(usuarioService.buscarMotoboy(EMPRESA_ID, motoboy.getId())).thenReturn(motoboy);
+
+        assertThatThrownBy(() -> service.criar(new ValeRequest(motoboy.getId(), HOJE.plusDays(1),
+                new BigDecimal("20.00"), null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("futuro");
+    }
+
+    @Test
     void valeLancadoPeloGestorJaEntraAprovado() {
         when(autenticado.atual()).thenReturn(logado(gestor));
         when(usuarioService.buscarMotoboy(EMPRESA_ID, motoboy.getId())).thenReturn(motoboy);

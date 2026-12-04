@@ -7,6 +7,7 @@ import br.com.harogestao.domain.StatusAprovacao;
 import br.com.harogestao.domain.TipoTurno;
 import br.com.harogestao.dto.jornada.JornadaResponse;
 import br.com.harogestao.security.JsonAuthenticationEntryPoint;
+import br.com.harogestao.security.SessaoTokenValidator;
 import br.com.harogestao.service.JornadaService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,7 @@ class JornadaControllerTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean JornadaService jornadaService;
+    @MockitoBean SessaoTokenValidator sessaoTokenValidator;
 
     private static final JornadaResponse RESPOSTA = new JornadaResponse(1L, 10L, "João", LocalDate.of(2027, 1, 7),
             List.of(new JornadaResponse.TurnoValor(TipoTurno.MANHA, new BigDecimal("60.00"))), 5,

@@ -111,8 +111,14 @@ public class EstoqueService {
         contagem.setResponsavel(usuarioRepository.getReferenceById(atual.id()));
         contagem.setObservacao(request.observacao());
 
+        Map<Long, ItemEstoque> itens = itemRepository.findByIdInAndEmpresaIdAndAtivoTrue(
+                        request.itens().stream().map(ContagemRequest.Item::itemId).toList(), empresaId)
+                .stream().collect(Collectors.toMap(ItemEstoque::getId, i -> i));
         for (ContagemRequest.Item entrada : request.itens()) {
-            ItemEstoque item = buscarItem(entrada.itemId(), empresaId);
+            ItemEstoque item = itens.get(entrada.itemId());
+            if (item == null) {
+                throw new ResourceNotFoundException("Item de estoque", entrada.itemId());
+            }
             if (request.tipo() == TipoContagem.DIARIA && !item.isContagemDiaria()) {
                 throw new BusinessRuleException(item.getNome() + " não faz parte da contagem diária");
             }

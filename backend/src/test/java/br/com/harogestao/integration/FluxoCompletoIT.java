@@ -166,6 +166,83 @@ class FluxoCompletoIT {
         mvc.perform(get("/api/usuarios/me")).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void sessaoCaiAoDesativarUsuarioOuTrocarSenha() throws Exception {
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        String admin = login("admin@teste.com", "admin123");
+        criarEmpresa(admin, "Sessao " + sufixo, "dono-s-" + sufixo + "@haro.com");
+        String dono = login("dono-s-" + sufixo + "@haro.com", "senha123");
+        long motoboyId = criarUsuario(dono, "Pedro", "pedro-" + sufixo + "@haro.com", "MOTOBOY");
+        String motoboy = login("pedro-" + sufixo + "@haro.com", "senha123");
+
+        // Trocar a própria senha exige a atual e devolve um token novo; o antigo deixa de valer.
+        perform(patch("/api/usuarios/me/senha"), motoboy, Map.of("senhaAtual", "errada", "novaSenha", "nova1234"))
+                .andExpect(status().isUnprocessableEntity());
+        String novo = body(perform(patch("/api/usuarios/me/senha"), motoboy,
+                Map.of("senhaAtual", "senha123", "novaSenha", "nova1234"))
+                .andExpect(status().isOk())).get("token").asText();
+        mvc.perform(get("/api/usuarios/me").header("Authorization", "Bearer " + motoboy))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/usuarios/me").header("Authorization", "Bearer " + novo))
+                .andExpect(status().isOk());
+
+        // Dono desativa o motoboy: o token em uso para de funcionar na hora.
+        perform(put("/api/usuarios/" + motoboyId), dono, Map.of("nome", "Pedro", "ativo", false))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/usuarios/me").header("Authorization", "Bearer " + novo))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void entregasDeJornadaRejeitadaNaoEntramNoTotal() throws Exception {
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        String admin = login("admin@teste.com", "admin123");
+        criarEmpresa(admin, "Rejeitada " + sufixo, "dono-r-" + sufixo + "@haro.com");
+        String dono = login("dono-r-" + sufixo + "@haro.com", "senha123");
+        criarUsuario(dono, "Ana", "ana-" + sufixo + "@haro.com", "MOTOBOY");
+        String motoboy = login("ana-" + sufixo + "@haro.com", "senha123");
+
+        long jornada = body(perform(post("/api/jornadas"), motoboy, Map.of("turnos", new String[]{"NOITE"},
+                "quantidadeEntregas", 12)).andExpect(status().isCreated())).get("id").asLong();
+        mvc.perform(get("/api/motoboy/painel").header("Authorization", "Bearer " + motoboy))
+                .andExpect(jsonPath("$.entregasTotalAteHoje").value(12));
+        perform(patch("/api/jornadas/" + jornada + "/status"), dono, Map.of("status", "REJEITADO"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/motoboy/painel").header("Authorization", "Bearer " + motoboy))
+                .andExpect(jsonPath("$.entregasTotalAteHoje").value(0));
+    }
+
+    @Test
+    void errosDeRequisicaoVoltamNoFormatoPadrao() throws Exception {
+        String admin = login("admin@teste.com", "admin123");
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        criarEmpresa(admin, "Erros " + sufixo, "dono-x-" + sufixo + "@haro.com");
+        String dono = login("dono-x-" + sufixo + "@haro.com", "senha123");
+
+        mvc.perform(get("/api/financeiro/dashboard").header("Authorization", "Bearer " + dono))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Parâmetro obrigatório ausente: inicio"));
+        mvc.perform(get("/api/financeiro/lancamentos").param("inicio", "2027-01-01").param("fim", "2027-01-31")
+                        .param("sort", "naoExiste").header("Authorization", "Bearer " + dono))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/usuarios/me").header("Authorization", "Bearer " + dono))
+                .andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    void muitasSenhasErradasBloqueiamOLoginCom429() throws Exception {
+        String email = "ninguem-" + UUID.randomUUID().toString().substring(0, 8) + "@haro.com";
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of("email", email, "senha", "x"))))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", email, "senha", "x"))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+    }
+
     // ---------- helpers ----------
 
     private String login(String email, String senha) throws Exception {

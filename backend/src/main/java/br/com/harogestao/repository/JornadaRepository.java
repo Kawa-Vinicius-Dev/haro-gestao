@@ -31,8 +31,15 @@ public interface JornadaRepository extends JpaRepository<Jornada, Long> {
             """)
     List<Jornada> buscarPorStatus(Long empresaId, StatusAprovacao status);
 
+    long countByEmpresaIdAndStatus(Long empresaId, StatusAprovacao status);
+
     List<Jornada> findByMotoboyIdAndDataBetweenOrderByDataAsc(Long motoboyId, LocalDate inicio, LocalDate fim);
 
-    @Query("select coalesce(sum(j.quantidadeEntregas), 0) from Jornada j where j.motoboy.id = :motoboyId and j.data <= :ate")
+    /** Entregas acumuladas, ignorando jornadas rejeitadas. */
+    @Query("""
+            select coalesce(sum(j.quantidadeEntregas), 0) from Jornada j
+            where j.motoboy.id = :motoboyId and j.data <= :ate
+              and j.status <> br.com.harogestao.domain.StatusAprovacao.REJEITADO
+            """)
     long somarEntregasAte(Long motoboyId, LocalDate ate);
 }

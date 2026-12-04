@@ -15,5 +15,12 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, Long> {
 
     Page<Lancamento> findByEmpresaIdAndDataBetween(Long empresaId, LocalDate inicio, LocalDate fim, Pageable pageable);
 
+    @org.springframework.data.jpa.repository.Query("""
+            select distinct l.categoria from Lancamento l
+            where l.empresa.id = :empresaId and l.tipo = :tipo
+            order by l.categoria
+            """)
+    List<String> buscarCategorias(Long empresaId, br.com.harogestao.domain.TipoLancamento tipo);
+
     List<Lancamento> findByEmpresaIdAndDataBetweenOrderByDataAsc(Long empresaId, LocalDate inicio, LocalDate fim);
 }

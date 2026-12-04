@@ -1,6 +1,7 @@
 package br.com.harogestao.config;
 
 import br.com.harogestao.security.JsonAuthenticationEntryPoint;
+import br.com.harogestao.security.SessaoTokenValidator;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,6 +14,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -38,6 +40,7 @@ public class SecurityConfig {
     public static final String CLAIM_PAPEL = "papel";
     public static final String CLAIM_EMPRESA = "empresaId";
     public static final String CLAIM_NOME = "nome";
+    public static final String CLAIM_VERSAO = "ver";
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
@@ -80,11 +83,12 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties props) {
+    public JwtDecoder jwtDecoder(SecretKey jwtSecretKey, JwtProperties props, SessaoTokenValidator sessaoValidator) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(props.issuer()));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(props.issuer()), sessaoValidator));
         return decoder;
     }
 

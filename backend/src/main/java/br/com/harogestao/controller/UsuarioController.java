@@ -1,5 +1,7 @@
 package br.com.harogestao.controller;
 
+import br.com.harogestao.dto.auth.LoginResponse;
+import br.com.harogestao.dto.usuario.AlterarMinhaSenhaRequest;
 import br.com.harogestao.dto.usuario.AlterarSenhaRequest;
 import br.com.harogestao.dto.usuario.AtualizarUsuarioRequest;
 import br.com.harogestao.dto.usuario.CriarUsuarioRequest;
@@ -50,8 +52,15 @@ public class UsuarioController {
         return usuarioService.atualizar(id, request);
     }
 
-    /** Qualquer usuário troca a própria senha; dono e gestor trocam a de quem gerenciam. */
+    /** Qualquer usuário troca a própria senha informando a atual; recebe um token novo. */
+    @PatchMapping("/me/senha")
+    public LoginResponse alterarMinhaSenha(@Valid @RequestBody AlterarMinhaSenhaRequest request) {
+        return usuarioService.alterarMinhaSenha(request);
+    }
+
+    /** Dono e gestor redefinem a senha de quem gerenciam. */
     @PatchMapping("/{id}/senha")
+    @PreAuthorize("hasRole('GESTOR')")
     public ResponseEntity<Void> alterarSenha(@PathVariable Long id, @Valid @RequestBody AlterarSenhaRequest request) {
         usuarioService.alterarSenha(id, request);
         return ResponseEntity.noContent().build();

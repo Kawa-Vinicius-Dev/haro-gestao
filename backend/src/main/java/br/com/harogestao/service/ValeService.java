@@ -52,7 +52,7 @@ public class ValeService {
                 throw new BusinessRuleException("Informe o motoboy");
             }
             motoboy = usuarioService.buscarMotoboy(empresaId, request.motoboyId());
-            data = request.data() == null ? hoje : request.data();
+            data = request.data() == null ? hoje : validarData(request.data(), hoje);
         } else {
             motoboy = usuarioService.buscarMotoboy(empresaId, atual.id());
             data = hoje;
@@ -76,7 +76,7 @@ public class ValeService {
     public ValeResponse atualizar(Long id, ValeRequest request) {
         Vale vale = buscar(id);
         if (request.data() != null) {
-            vale.setData(request.data());
+            vale.setData(validarData(request.data(), LocalDate.now(clock)));
         }
         vale.setValor(request.valor());
         vale.setObservacao(request.observacao());
@@ -129,6 +129,13 @@ public class ValeService {
         vale.setStatus(decisao);
         vale.setAprovadoPor(usuarioRepository.getReferenceById(gestor.id()));
         vale.setAprovadoEm(LocalDateTime.now(clock));
+    }
+
+    private static LocalDate validarData(LocalDate data, LocalDate hoje) {
+        if (data.isAfter(hoje)) {
+            throw new BusinessRuleException("A data do vale não pode ser no futuro");
+        }
+        return data;
     }
 
     private Vale buscar(Long id) {

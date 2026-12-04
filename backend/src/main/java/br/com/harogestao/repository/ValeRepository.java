@@ -27,5 +27,7 @@ public interface ValeRepository extends JpaRepository<Vale, Long> {
             """)
     List<Vale> buscarPorStatus(Long empresaId, StatusAprovacao status);
 
+    long countByEmpresaIdAndStatus(Long empresaId, StatusAprovacao status);
+
     List<Vale> findByMotoboyIdAndDataBetweenOrderByDataDesc(Long motoboyId, LocalDate inicio, LocalDate fim);
 }

@@ -1,5 +1,6 @@
 package br.com.harogestao.controller;
 
+import br.com.harogestao.domain.TipoLancamento;
 import br.com.harogestao.dto.financeiro.DashboardFinanceiroResponse;
 import br.com.harogestao.dto.financeiro.LancamentoRequest;
 import br.com.harogestao.dto.financeiro.LancamentoResponse;
@@ -19,6 +20,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/financeiro")
@@ -35,6 +37,12 @@ public class FinanceiroController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
             @PageableDefault(size = 50, sort = "data", direction = Sort.Direction.DESC) Pageable pageable) {
         return financeiroService.listar(inicio, fim, pageable);
+    }
+
+    @GetMapping("/categorias")
+    @PreAuthorize("hasRole('DONO')")
+    public List<String> categorias(@RequestParam TipoLancamento tipo) {
+        return financeiroService.categorias(tipo);
     }
 
     @PostMapping("/lancamentos")

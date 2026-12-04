@@ -39,6 +39,18 @@ public class Usuario {
     @Column(nullable = false)
     private boolean ativo = true;
 
+    /** Somente dígitos (DDD + número). */
+    @Column(length = 20)
+    private String telefone;
+
+    /** Incrementada ao trocar a senha ou desativar: invalida tokens já emitidos. */
+    @Column(name = "token_versao", nullable = false)
+    private int tokenVersao;
+
     @Column(name = "criado_em", nullable = false)
     private LocalDateTime criadoEm;
+
+    public void revogarSessoes() {
+        tokenVersao++;
+    }
 }

@@ -32,7 +32,8 @@ public class TokenService {
                 .expiresAt(expira)
                 .subject(String.valueOf(usuario.getId()))
                 .claim(SecurityConfig.CLAIM_PAPEL, usuario.getPapel().name())
-                .claim(SecurityConfig.CLAIM_NOME, usuario.getNome());
+                .claim(SecurityConfig.CLAIM_NOME, usuario.getNome())
+                .claim(SecurityConfig.CLAIM_VERSAO, usuario.getTokenVersao());
         if (usuario.getEmpresa() != null) {
             claims.claim(SecurityConfig.CLAIM_EMPRESA, usuario.getEmpresa().getId());
         }

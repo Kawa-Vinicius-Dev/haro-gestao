@@ -13,11 +13,15 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # Carrega coleções (turnos da jornada, itens da contagem) em lote: evita N+1 nas listagens.
+        default_batch_fetch_size: 100
   flyway:
     enabled: true
 
 server:
   port: ${PORT:8080}
+  # Atrás do Caddy: usa X-Forwarded-For/Proto para IP real (limite de login) e URLs em https.
+  forward-headers-strategy: native
   error:
     include-stacktrace: never
     include-message: never

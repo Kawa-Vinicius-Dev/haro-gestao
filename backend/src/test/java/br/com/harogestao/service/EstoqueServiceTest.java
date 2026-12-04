@@ -52,7 +52,7 @@ class EstoqueServiceTest {
     void contagemAtualizaQuantidadeAtualECalculaVariacaoContraAnterior() {
         ItemEstoque salmao = item(1L, "Salmão", "kg", "5", "60.00", true);
         salmao.setQuantidadeAtual(new BigDecimal("3"));
-        when(itemRepository.findByIdAndEmpresaIdAndAtivoTrue(1L, EMPRESA_ID)).thenReturn(Optional.of(salmao));
+        when(itemRepository.findByIdInAndEmpresaIdAndAtivoTrue(List.of(1L), EMPRESA_ID)).thenReturn(List.of(salmao));
         when(empresaRepository.getReferenceById(EMPRESA_ID)).thenReturn(empresa());
         when(usuarioRepository.getReferenceById(gestor.getId())).thenReturn(gestor);
         when(contagemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -78,7 +78,7 @@ class EstoqueServiceTest {
     @Test
     void contagemDiariaRecusaItemQueSoESemanal() {
         ItemEstoque aguaSanitaria = item(2L, "Água sanitária", "L", "2", null, false);
-        when(itemRepository.findByIdAndEmpresaIdAndAtivoTrue(2L, EMPRESA_ID)).thenReturn(Optional.of(aguaSanitaria));
+        when(itemRepository.findByIdInAndEmpresaIdAndAtivoTrue(List.of(2L), EMPRESA_ID)).thenReturn(List.of(aguaSanitaria));
         when(empresaRepository.getReferenceById(EMPRESA_ID)).thenReturn(empresa());
         when(usuarioRepository.getReferenceById(gestor.getId())).thenReturn(gestor);
 

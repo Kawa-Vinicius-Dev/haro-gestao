@@ -147,8 +147,8 @@ public class FinanceiroService {
                 .map(Vale::getValor).reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return new ResumoGestorResponse(hoje, semana.inicio(), semana.fim(), custoHoje, custoSemana, valesSemana,
-                jornadaRepository.buscarPorStatus(empresaId, StatusAprovacao.PENDENTE).size(),
-                valeRepository.buscarPorStatus(empresaId, StatusAprovacao.PENDENTE).size(),
+                jornadaRepository.countByEmpresaIdAndStatus(empresaId, StatusAprovacao.PENDENTE),
+                valeRepository.countByEmpresaIdAndStatus(empresaId, StatusAprovacao.PENDENTE),
                 estoqueService.contarItensAbaixoDoMinimo());
     }
 
@@ -186,10 +186,29 @@ public class FinanceiroService {
 
     private void preencher(Lancamento lancamento, LancamentoRequest request) {
         lancamento.setTipo(request.tipo());
-        lancamento.setCategoria(request.categoria().trim());
+        lancamento.setCategoria(normalizarCategoria(request));
         lancamento.setDescricao(request.descricao());
         lancamento.setValor(request.valor());
         lancamento.setData(request.data());
+    }
+
+    /** Categorias já usadas, para autocompletar no formulário. */
+    @Transactional(readOnly = true)
+    public List<String> categorias(TipoLancamento tipo) {
+        return lancamentoRepository.buscarCategorias(autenticado.atual().empresaIdObrigatoria(), tipo);
+    }
+
+    /**
+     * Evita que "pescado" e "Pescado " virem duas categorias no dashboard: reaproveita a grafia
+     * de uma categoria existente (ignorando maiúsculas) ou capitaliza a primeira letra.
+     */
+    private String normalizarCategoria(LancamentoRequest request) {
+        String limpa = request.categoria().trim().replaceAll("\\s+", " ");
+        Long empresaId = autenticado.atual().empresaIdObrigatoria();
+        return lancamentoRepository.buscarCategorias(empresaId, request.tipo()).stream()
+                .filter(c -> c.equalsIgnoreCase(limpa))
+                .findFirst()
+                .orElseGet(() -> Character.toUpperCase(limpa.charAt(0)) + limpa.substring(1));
     }
 
     private Lancamento buscar(Long id) {
