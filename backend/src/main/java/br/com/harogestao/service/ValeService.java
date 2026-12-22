@@ -14,6 +14,7 @@ import br.com.harogestao.repository.ValeRepository;
 import br.com.harogestao.security.UsuarioAutenticado;
 import br.com.harogestao.security.UsuarioAutenticadoProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,7 +25,7 @@ import java.util.List;
 
 /**
  * Vales (adiantamentos). O motoboy solicita e o gestor aprova; quando o gestor lança,
- * o vale já entra aprovado. Só gestor (ou dono) edita e exclui. Vales não são descontados
+ * o vale já entra aprovado. Só o gestor lança, aprova, edita e exclui (o dono só consulta). Vales não são descontados
  * automaticamente da folha: aparecem nela apenas como informação.
  */
 @Service
@@ -35,6 +36,7 @@ public class ValeService {
     private final UsuarioRepository usuarioRepository;
     private final EmpresaRepository empresaRepository;
     private final UsuarioService usuarioService;
+    private final FechamentoSemanaService fechamentoService;
     private final UsuarioAutenticadoProvider autenticado;
     private final Clock clock;
 
@@ -43,7 +45,10 @@ public class ValeService {
         UsuarioAutenticado atual = autenticado.atual();
         Long empresaId = atual.empresaIdObrigatoria();
         LocalDate hoje = LocalDate.now(clock);
-        boolean lancadoPeloGestor = atual.gerencia();
+        if (atual.is(Papel.DONO)) {
+            throw new AccessDeniedException("Vales são lançados pelo gestor");
+        }
+        boolean lancadoPeloGestor = atual.is(Papel.GESTOR);
 
         Usuario motoboy;
         LocalDate data;
@@ -58,6 +63,7 @@ public class ValeService {
             data = hoje;
         }
 
+        fechamentoService.exigirAberta(empresaId, data);
         Vale vale = new Vale();
         vale.setEmpresa(empresaRepository.getReferenceById(empresaId));
         vale.setMotoboy(motoboy);
@@ -74,9 +80,11 @@ public class ValeService {
 
     @Transactional
     public ValeResponse atualizar(Long id, ValeRequest request) {
-        Vale vale = buscar(id);
+        Vale vale = buscarParaAlterar(id);
         if (request.data() != null) {
-            vale.setData(validarData(request.data(), LocalDate.now(clock)));
+            LocalDate novaData = validarData(request.data(), LocalDate.now(clock));
+            fechamentoService.exigirAberta(vale.getEmpresa().getId(), novaData);
+            vale.setData(novaData);
         }
         vale.setValor(request.valor());
         vale.setObservacao(request.observacao());
@@ -95,7 +103,7 @@ public class ValeService {
 
     @Transactional
     public void excluir(Long id) {
-        valeRepository.delete(buscar(id));
+        valeRepository.delete(buscarParaAlterar(id));
     }
 
     @Transactional(readOnly = true)
@@ -120,7 +128,7 @@ public class ValeService {
     }
 
     private ValeResponse decidir(Long id, StatusAprovacao decisao) {
-        Vale vale = buscar(id);
+        Vale vale = buscarParaAlterar(id);
         marcarDecisao(vale, decisao, autenticado.atual());
         return ValeResponse.from(vale);
     }
@@ -136,6 +144,16 @@ public class ValeService {
             throw new BusinessRuleException("A data do vale não pode ser no futuro");
         }
         return data;
+    }
+
+    /** Só o gestor altera vales, e só de semana aberta. */
+    private Vale buscarParaAlterar(Long id) {
+        if (!autenticado.atual().is(Papel.GESTOR)) {
+            throw new AccessDeniedException("Somente o gestor altera vales");
+        }
+        Vale vale = buscar(id);
+        fechamentoService.exigirAberta(vale.getEmpresa().getId(), vale.getData());
+        return vale;
     }
 
     private Vale buscar(Long id) {

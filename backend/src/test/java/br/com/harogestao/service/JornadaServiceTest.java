@@ -39,6 +39,7 @@ class JornadaServiceTest {
     @Mock EmpresaRepository empresaRepository;
     @Mock UsuarioService usuarioService;
     @Mock ConfiguracaoPagamentoService configuracaoService;
+    @Mock FechamentoSemanaService fechamentoService;
     @Mock UsuarioAutenticadoProvider autenticado;
 
     JornadaService service;
@@ -50,7 +51,7 @@ class JornadaServiceTest {
     @BeforeEach
     void setUp() {
         service = new JornadaService(jornadaRepository, usuarioRepository, empresaRepository, usuarioService,
-                configuracaoService, autenticado, CLOCK);
+                configuracaoService, fechamentoService, autenticado, CLOCK);
     }
 
     @Test
@@ -203,5 +204,17 @@ class JornadaServiceTest {
         assertThat(painel.entregasSemana()).isEqualTo(10);
         assertThat(painel.entregasTotalAteHoje()).isEqualTo(140L);
         assertThat(painel.jornadaHoje().id()).isEqualTo(1L);
+    }
+
+    @Test
+    void naoAlteraTurnoDeSemanaFechada() {
+        Jornada jornada = jornada(5L, motoboy, HOJE.minusDays(2), StatusAprovacao.APROVADO, 10, TipoTurno.NOITE);
+        when(autenticado.atual()).thenReturn(logado(gestor));
+        when(jornadaRepository.findByIdAndEmpresaId(5L, EMPRESA_ID)).thenReturn(java.util.Optional.of(jornada));
+        doThrow(new BusinessRuleException("A semana já foi fechada"))
+                .when(fechamentoService).exigirAberta(EMPRESA_ID, HOJE.minusDays(2));
+
+        assertThatThrownBy(() -> service.excluir(5L)).isInstanceOf(BusinessRuleException.class);
+        verify(jornadaRepository, never()).delete(any());
     }
 }

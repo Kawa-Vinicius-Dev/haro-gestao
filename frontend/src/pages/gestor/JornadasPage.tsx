@@ -9,7 +9,8 @@ import { SemanaNav } from '@/components/SemanaNav'
 import { useToast } from '@/components/toast'
 import { Avatar, Button, Card, EmptyState, ErrorBox, IconButton, ListSkeleton, PageHeader, Segmented, StatusBadge } from '@/components/ui'
 import { useConfirm } from '@/components/confirm'
-import { useDecisao } from '@/api/hooks'
+import { useDecisao, useSemanaFechada } from '@/api/hooks'
+import { SemanaFechadaAviso } from '@/components/SemanaFechada'
 import { addDays, formatBRL, formatDataCurta, formatDiaSemana, hojeISO, inicioSemanaPagamento, rotuloTurno } from '@/lib/format'
 
 export function JornadasPage() {
@@ -21,6 +22,7 @@ export function JornadasPage() {
   const q = useQuery({ queryKey: ['jornadas', inicio], queryFn: () => api.get<Jornada[]>('/jornadas', { inicio, fim }) })
   const confirmar = useConfirm()
   const decidir = useDecisao('jornadas')
+  const fechada = useSemanaFechada(inicio)
   const [filtro, setFiltro] = useState<'todos' | 'PENDENTE'>('todos')
 
   const excluir = useMutation({
@@ -51,6 +53,7 @@ export function JornadasPage() {
         <Segmented size="sm" value={filtro} onChange={setFiltro}
           options={[{ value: 'todos', label: 'Todos' }, { value: 'PENDENTE', label: `Pendentes${pendentes ? ` (${pendentes})` : ''}` }]} />
       </div>
+      {fechada && <SemanaFechadaAviso fechamento={fechada} />}
       {q.isPending ? <ListSkeleton rows={5} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : lista.length === 0 ? (
         <EmptyState icon={<CalendarCheck className="size-6" />} title={filtro === 'PENDENTE' ? 'Nada para aprovar' : 'Nenhum turno nesta semana'}
           action={filtro === 'todos' && <Button variant="secondary" icon={<Plus className="size-4" />} onClick={() => setForm({ aberto: true })}>Lançar turno</Button>}>
@@ -74,7 +77,7 @@ export function JornadasPage() {
                   <p className={j.status === 'REJEITADO' ? 'font-semibold text-stone-400 tabular-nums line-through' : 'font-semibold tabular-nums'}>{formatBRL(j.valorTotal)}</p>
                   <StatusBadge status={j.status} />
                 </div>
-                <div className="flex w-full shrink-0 justify-end gap-1 sm:w-auto">
+                {!fechada && <div className="flex w-full shrink-0 justify-end gap-1 sm:w-auto">
                   {j.status === 'PENDENTE' && (
                     <>
                       <Button size="sm" variant="success" icon={<Check className="size-4" />} loading={decidir.isPending && decidir.variables?.id === j.id && decidir.variables.status === 'APROVADO'}
@@ -84,7 +87,7 @@ export function JornadasPage() {
                   )}
                   <IconButton label="Editar" onClick={() => setForm({ aberto: true, jornada: j })}><Pencil className="size-4" /></IconButton>
                   <IconButton label="Excluir" tone="danger" onClick={() => remover(j)}><Trash2 className="size-4" /></IconButton>
-                </div>
+                </div>}
               </div>
             ))}
           </Card>

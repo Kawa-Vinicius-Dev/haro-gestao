@@ -52,6 +52,7 @@ public class JornadaService {
     private final EmpresaRepository empresaRepository;
     private final UsuarioService usuarioService;
     private final ConfiguracaoPagamentoService configuracaoService;
+    private final FechamentoSemanaService fechamentoService;
     private final UsuarioAutenticadoProvider autenticado;
     private final Clock clock;
 
@@ -78,6 +79,7 @@ public class JornadaService {
             data = hoje;
         }
 
+        fechamentoService.exigirAberta(empresaId, data);
         if (jornadaRepository.existsByMotoboyIdAndData(motoboy.getId(), data)) {
             throw new ConflictException("Já existe registro para " + motoboy.getNome() + " em " + data
                     + ". Edite o registro existente.");
@@ -104,6 +106,7 @@ public class JornadaService {
     public JornadaResponse atualizar(Long id, AtualizarJornadaRequest request) {
         UsuarioAutenticado atual = autenticado.atual();
         Jornada jornada = buscar(id, atual);
+        fechamentoService.exigirAberta(atual.empresaIdObrigatoria(), jornada.getData());
         if (atual.is(Papel.MOTOBOY)) {
             boolean podeEditar = jornada.getData().equals(LocalDate.now(clock))
                     && jornada.getStatus() == StatusAprovacao.PENDENTE;
@@ -130,7 +133,10 @@ public class JornadaService {
 
     @Transactional
     public void excluir(Long id) {
-        jornadaRepository.delete(buscar(id, autenticado.atual()));
+        UsuarioAutenticado atual = autenticado.atual();
+        Jornada jornada = buscar(id, atual);
+        fechamentoService.exigirAberta(atual.empresaIdObrigatoria(), jornada.getData());
+        jornadaRepository.delete(jornada);
     }
 
     @Transactional(readOnly = true)
@@ -187,6 +193,7 @@ public class JornadaService {
     private JornadaResponse decidir(Long id, StatusAprovacao decisao) {
         UsuarioAutenticado atual = autenticado.atual();
         Jornada jornada = buscar(id, atual);
+        fechamentoService.exigirAberta(atual.empresaIdObrigatoria(), jornada.getData());
         marcarDecisao(jornada, decisao, atual);
         return JornadaResponse.from(jornada);
     }

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react'
 import { api } from '@/api/client'
-import { invalidarOperacional, useDecisao, useMotoboys } from '@/api/hooks'
+import { invalidarOperacional, useDecisao, useMotoboys, usePodeAlterarVales, useSemanaFechada } from '@/api/hooks'
+import { SemanaFechadaAviso } from '@/components/SemanaFechada'
 import type { Vale } from '@/api/types'
 import { SemanaNav } from '@/components/SemanaNav'
 import { useToast } from '@/components/toast'
@@ -18,6 +19,9 @@ export function ValesPage() {
   const [form, setForm] = useState<{ aberto: boolean; vale?: Vale }>({ aberto: false })
   const q = useQuery({ queryKey: ['vales', inicio], queryFn: () => api.get<Vale[]>('/vales', { inicio, fim: addDays(inicio, 6) }) })
   const decidir = useDecisao('vales')
+  const fechada = useSemanaFechada(inicio)
+  const podeAlterar = usePodeAlterarVales()
+  const editavel = podeAlterar && !fechada
   const excluir = useMutation({
     mutationFn: (id: number) => api.delete(`/vales/${id}`),
     onSuccess: () => { toast.ok('Vale excluído'); invalidarOperacional(qc) },
@@ -36,9 +40,11 @@ export function ValesPage() {
 
   return (
     <div>
-      <PageHeader title="Vales" subtitle="Adiantamentos dos motoboys. Não são descontados automaticamente da folha."
-        actions={<Button icon={<Plus className="size-4" />} onClick={() => setForm({ aberto: true })}>Lançar vale</Button>} />
+      <PageHeader title="Vales"
+        subtitle={podeAlterar ? 'Adiantamentos dos motoboys. Não são descontados automaticamente da folha.' : 'Consulta dos adiantamentos. Quem lança, aprova e corrige vales é o gestor.'}
+        actions={podeAlterar && <Button icon={<Plus className="size-4" />} onClick={() => setForm({ aberto: true })}>Lançar vale</Button>} />
       <div className="mb-4"><SemanaNav inicio={inicio} onChange={setInicio} /></div>
+      {fechada && <SemanaFechadaAviso fechamento={fechada} />}
       {q.data && q.data.length > 0 && (
         <div className="mb-4 grid grid-cols-2 gap-3">
           <Stat label="Aprovados na semana" value={formatBRL(total)} tone="good" />
@@ -60,14 +66,14 @@ export function ValesPage() {
                 <p className="font-semibold tabular-nums">{formatBRL(v.valor)}</p>
                 <StatusBadge status={v.status} />
               </div>
-              <div className="flex w-full shrink-0 justify-end gap-1 sm:w-auto">
+              {editavel && <div className="flex w-full shrink-0 justify-end gap-1 sm:w-auto">
                 {v.status === 'PENDENTE' && <>
                   <Button size="sm" variant="success" icon={<Check className="size-4" />} onClick={() => decidir.mutate({ id: v.id, status: 'APROVADO' })}>Aprovar</Button>
                   <IconButton label="Rejeitar" tone="danger" onClick={() => decidir.mutate({ id: v.id, status: 'REJEITADO' })}><X className="size-4" /></IconButton>
                 </>}
                 <IconButton label="Editar" onClick={() => setForm({ aberto: true, vale: v })}><Pencil className="size-4" /></IconButton>
                 <IconButton label="Excluir" tone="danger" onClick={() => remover(v)}><Trash2 className="size-4" /></IconButton>
-              </div>
+              </div>}
             </div>
           ))}
         </Card>

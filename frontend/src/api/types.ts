@@ -111,6 +111,8 @@ export interface FolhaSemanal {
   totalEntregas: number
   totalVales: number
   totalGeral: number
+  /** Nulo enquanto a semana estiver aberta. */
+  fechamento: { fechadaEm: string; fechadaPor: string } | null
 }
 
 export interface ItemEstoque {

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ClipboardList, Printer } from 'lucide-react'
-import { api } from '@/api/client'
-import type { FolhaSemanal } from '@/api/types'
+import { AlertTriangle, ClipboardList, Lock, Printer, Unlock } from 'lucide-react'
+import { useFechamentoSemana, useFolha } from '@/api/hooks'
+import { useAuth } from '@/auth/AuthContext'
+import { useConfirm } from '@/components/confirm'
+import { SemanaFechadaAviso } from '@/components/SemanaFechada'
 import { SemanaNav } from '@/components/SemanaNav'
 import { ExportButtons } from '@/components/ExportButtons'
 import { Avatar, Button, Card, EmptyState, ErrorBox, ListSkeleton, PageHeader, Stat, StatusBadge } from '@/components/ui'
@@ -10,7 +11,24 @@ import { formatBRL, formatData, formatDataCurta, formatDiaSemana, hojeISO, inici
 
 export function FolhaPage() {
   const [inicio, setInicio] = useState(() => inicioSemanaPagamento(hojeISO()))
-  const q = useQuery({ queryKey: ['folha', inicio], queryFn: () => api.get<FolhaSemanal>('/folhas/semanal', { data: inicio }) })
+  const q = useFolha(inicio)
+  const { usuario } = useAuth()
+  const ehDono = usuario?.papel === 'DONO'
+  const fechamento = useFechamentoSemana()
+  const confirmar = useConfirm()
+  const pendentes = q.data?.motoboys.reduce((s, m) => s + m.diasPendentes, 0) ?? 0
+  const terminou = q.data ? hojeISO() > q.data.fim : false
+
+  async function fechar() {
+    if (await confirmar({ titulo: 'Fechar a semana?', mensagem: 'Turnos e vales desta semana ficam só leitura. Só o dono pode reabrir depois.', confirmar: 'Fechar semana' })) {
+      fechamento.mutate({ inicio, acao: 'fechar' })
+    }
+  }
+  async function reabrir() {
+    if (await confirmar({ titulo: 'Reabrir a semana?', mensagem: 'O gestor volta a poder lançar, editar e excluir turnos e vales desta semana.', confirmar: 'Reabrir', perigo: true })) {
+      fechamento.mutate({ inicio, acao: 'reabrir' })
+    }
+  }
 
   return (
     <div>
@@ -23,6 +41,22 @@ export function FolhaPage() {
 
       {q.isPending ? <ListSkeleton /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
         <>
+          {q.data.fechamento ? (
+            <SemanaFechadaAviso fechamento={q.data.fechamento}
+              acao={ehDono && <Button size="sm" variant="secondary" className="no-print" icon={<Unlock className="size-4" />} loading={fechamento.isPending} onClick={reabrir}>Reabrir</Button>} />
+          ) : (
+            <div className="no-print mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 text-sm ring-1 ring-stone-200/80">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">Semana aberta</p>
+                <p className="text-xs text-stone-500">
+                  {!terminou ? `Dá para fechar depois de ${formatData(q.data.fim)}, quando a semana terminar.`
+                    : pendentes > 0 ? `Aprove ou rejeite ${pendentes === 1 ? 'o dia pendente' : `os ${pendentes} dias pendentes`} (e vales pendentes) para fechar.`
+                    : 'Conferiu tudo? Feche a semana para travar turnos e vales antes do pagamento.'}
+                </p>
+              </div>
+              <Button size="sm" icon={<Lock className="size-4" />} disabled={!terminou || pendentes > 0} loading={fechamento.isPending} onClick={fechar}>Fechar semana</Button>
+            </div>
+          )}
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Stat label="Total a pagar" value={formatBRL(q.data.totalGeral)} tone="good" className="col-span-3 sm:col-span-1" />
             <Stat label="Entregas" value={q.data.totalEntregas} className="max-sm:col-span-1" />

@@ -33,6 +33,9 @@ public interface JornadaRepository extends JpaRepository<Jornada, Long> {
 
     long countByEmpresaIdAndStatus(Long empresaId, StatusAprovacao status);
 
+    @Query("select count(j) from Jornada j where j.empresa.id = :empresaId and j.status = :status and j.data between :inicio and :fim")
+    long contarPorStatusNoPeriodo(Long empresaId, StatusAprovacao status, LocalDate inicio, LocalDate fim);
+
     List<Jornada> findByMotoboyIdAndDataBetweenOrderByDataAsc(Long motoboyId, LocalDate inicio, LocalDate fim);
 
     /** Entregas acumuladas, ignorando jornadas rejeitadas. */

@@ -48,10 +48,13 @@ entregas rejeitadas, erros padronizados, categoria e vale futuro.
 - **Lançamentos:** categorias já usadas viram chips de um toque.
 - **Visual:** Inter self-hosted, avatares, ícones por contexto, estados vazios com ação, animações curtas que respeitam `prefers-reduced-motion`.
 
-## Pendências para decidir
+## Decidido em 22/12
 
-- **Fechar semana paga:** hoje dá para editar turnos de semanas já pagas. Sugestão: o gestor "fecha" a folha na quinta e ela fica só leitura (o dono pode reabrir).
+- **Fechamento da semana:** o gestor fecha a folha depois que a semana termina (quarta) e sem nada pendente. A partir daí turnos e vales da semana ficam só leitura (422 na API, botões somem no front). Só o dono reabre. Tabela `fechamento_semana` (migração V3), endpoints `POST` e `DELETE /api/folhas/semanal/fechamento?data=`.
+- **Vales só do gestor:** lançar, aprovar, rejeitar, editar e excluir vale é do gestor. O dono consulta. Como o dono herda `ROLE_GESTOR`, os endpoints usam `hasRole('GESTOR') and !hasRole('DONO')` e o service confere de novo.
+
+## Pendências
+
 - **Rate limit com várias instâncias:** o limitador é em memória (ok para uma instância na Oracle). Com mais de uma, mover para Redis ou para o Caddy.
-- **Dono aprovar/editar vales:** hoje o dono pode (herda do gestor). Confirmar se é isso mesmo.
 
 **Testes do front:** 17 (máscaras, formatação e seletor de turnos), além de typecheck e build.

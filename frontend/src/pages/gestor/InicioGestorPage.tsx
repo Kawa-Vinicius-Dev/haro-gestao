@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { AlertTriangle, Bike, Boxes, Check, ChevronRight, ClipboardList, Plus, ShoppingCart, Wallet, X } from 'lucide-react'
 import { api } from '@/api/client'
-import { useDecisao } from '@/api/hooks'
+import { useDecisao, usePodeAlterarVales } from '@/api/hooks'
 import type { Jornada, ResumoGestor, Vale } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { Avatar, Button, Card, CardHeader, ErrorBox, IconButton, ListSkeleton, PageHeader, Stat, StatsSkeleton, cx } from '@/components/ui'
@@ -20,6 +20,7 @@ export function InicioGestorPage() {
   const vales = useQuery({ queryKey: ['vales', 'pendentes'], queryFn: () => api.get<Vale[]>('/vales/pendentes') })
   const decidirJornada = useDecisao('jornadas')
   const decidirVale = useDecisao('vales')
+  const podeAlterarVales = usePodeAlterarVales()
 
   const r = resumo.data
   const nadaPendente = jornadas.data?.length === 0 && vales.data?.length === 0
@@ -44,7 +45,7 @@ export function InicioGestorPage() {
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Atalho to="/gestor/estoque/contagem/DIARIA" icon={<Boxes className="size-5" />} titulo="Contagem diária" />
         <Atalho to="/gestor/jornadas" icon={<Plus className="size-5" />} titulo="Lançar turno" />
-        <Atalho to="/gestor/vales" icon={<Wallet className="size-5" />} titulo="Lançar vale" />
+        <Atalho to="/gestor/vales" icon={<Wallet className="size-5" />} titulo={podeAlterarVales ? 'Lançar vale' : 'Ver vales'} />
         <Atalho to="/gestor/folha" icon={<ClipboardList className="size-5" />} titulo="Folha da semana" />
       </div>
 
@@ -95,10 +96,10 @@ export function InicioGestorPage() {
                     <p className="font-semibold">{v.motoboyNome} · <span className="tabular-nums">{formatBRL(v.valor)}</span></p>
                     <p className="truncate text-sm text-stone-500">{formatDataCurta(v.data)}{v.observacao ? ` · ${v.observacao}` : ''}</p>
                   </div>
-                  <div className="flex shrink-0 gap-1">
+                  {podeAlterarVales && <div className="flex shrink-0 gap-1">
                     <Button size="sm" variant="success" icon={<Check className="size-4" />} onClick={() => decidirVale.mutate({ id: v.id, status: 'APROVADO' })}>Aprovar</Button>
                     <IconButton label="Rejeitar vale" tone="danger" onClick={() => decidirVale.mutate({ id: v.id, status: 'REJEITADO' })}><X className="size-4" /></IconButton>
-                  </div>
+                  </div>}
                 </div>
               ))}
             </Card>

@@ -29,5 +29,8 @@ public interface ValeRepository extends JpaRepository<Vale, Long> {
 
     long countByEmpresaIdAndStatus(Long empresaId, StatusAprovacao status);
 
+    @Query("select count(v) from Vale v where v.empresa.id = :empresaId and v.status = :status and v.data between :inicio and :fim")
+    long contarPorStatusNoPeriodo(Long empresaId, StatusAprovacao status, LocalDate inicio, LocalDate fim);
+
     List<Vale> findByMotoboyIdAndDataBetweenOrderByDataDesc(Long motoboyId, LocalDate inicio, LocalDate fim);
 }

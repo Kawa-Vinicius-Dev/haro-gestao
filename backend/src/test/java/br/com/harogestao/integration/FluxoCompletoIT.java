@@ -243,6 +243,45 @@ class FluxoCompletoIT {
                 .andExpect(header().exists("Retry-After"));
     }
 
+    @Test
+    void gestorFechaSemanaEDonoReabre() throws Exception {
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        String admin = login("admin@teste.com", "admin123");
+        criarEmpresa(admin, "Fecha " + sufixo, "dono-f-" + sufixo + "@haro.com");
+        String dono = login("dono-f-" + sufixo + "@haro.com", "senha123");
+        criarUsuario(dono, "Gestor", "gestor-f-" + sufixo + "@haro.com", "GESTOR");
+        String gestor = login("gestor-f-" + sufixo + "@haro.com", "senha123");
+        long motoboyId = criarUsuario(gestor, "Leo", "leo-f-" + sufixo + "@haro.com", "MOTOBOY");
+
+        String semanaPassada = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).minusDays(7).toString();
+        long valeId = body(perform(post("/api/vales"), gestor,
+                Map.of("motoboyId", motoboyId, "data", semanaPassada, "valor", 20))
+                .andExpect(status().isCreated())).get("id").asLong();
+
+        // Vales são só do gestor: o dono consulta, mas não lança nem altera.
+        perform(post("/api/vales"), dono, Map.of("motoboyId", motoboyId, "valor", 10)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/vales/" + valeId).header("Authorization", "Bearer " + dono))
+                .andExpect(status().isForbidden());
+
+        // Semana em andamento não fecha; a passada fecha e trava as alterações.
+        mvc.perform(post("/api/folhas/semanal/fechamento").param("data", java.time.LocalDate.now().toString())
+                .header("Authorization", "Bearer " + gestor)).andExpect(status().isUnprocessableEntity());
+        mvc.perform(post("/api/folhas/semanal/fechamento").param("data", semanaPassada)
+                .header("Authorization", "Bearer " + gestor)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/folhas/semanal").param("data", semanaPassada).header("Authorization", "Bearer " + gestor))
+                .andExpect(jsonPath("$.fechamento.fechadaPor").value("Gestor"));
+        mvc.perform(delete("/api/vales/" + valeId).header("Authorization", "Bearer " + gestor))
+                .andExpect(status().isUnprocessableEntity());
+
+        // Só o dono reabre.
+        mvc.perform(delete("/api/folhas/semanal/fechamento").param("data", semanaPassada)
+                .header("Authorization", "Bearer " + gestor)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/folhas/semanal/fechamento").param("data", semanaPassada)
+                .header("Authorization", "Bearer " + dono)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/vales/" + valeId).header("Authorization", "Bearer " + gestor))
+                .andExpect(status().isNoContent());
+    }
+
     // ---------- helpers ----------
 
     private String login(String email, String senha) throws Exception {

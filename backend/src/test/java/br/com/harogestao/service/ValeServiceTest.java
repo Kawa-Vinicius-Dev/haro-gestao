@@ -33,15 +33,17 @@ class ValeServiceTest {
     @Mock UsuarioRepository usuarioRepository;
     @Mock EmpresaRepository empresaRepository;
     @Mock UsuarioService usuarioService;
+    @Mock FechamentoSemanaService fechamentoService;
     @Mock UsuarioAutenticadoProvider autenticado;
 
     ValeService service;
     final Usuario motoboy = usuario(10L, "Joao", Papel.MOTOBOY);
     final Usuario gestor = usuario(20L, "Gestor", Papel.GESTOR);
+    final Usuario dono = usuario(30L, "Dono", Papel.DONO);
 
     @BeforeEach
     void setUp() {
-        service = new ValeService(valeRepository, usuarioRepository, empresaRepository, usuarioService, autenticado, CLOCK);
+        service = new ValeService(valeRepository, usuarioRepository, empresaRepository, usuarioService, fechamentoService, autenticado, CLOCK);
     }
 
     @Test
@@ -94,5 +96,28 @@ class ValeServiceTest {
         when(valeRepository.findByIdAndEmpresaId(7L, EMPRESA_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.excluir(7L)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void donoNaoLancaNemAlteraVales() {
+        when(autenticado.atual()).thenReturn(logado(dono));
+
+        assertThatThrownBy(() -> service.criar(new ValeRequest(motoboy.getId(), HOJE, BigDecimal.TEN, null)))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThatThrownBy(() -> service.excluir(7L))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThatThrownBy(() -> service.aprovar(7L))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
+    @Test
+    void gestorNaoLancaValeEmSemanaFechada() {
+        when(autenticado.atual()).thenReturn(logado(gestor));
+        when(usuarioService.buscarMotoboy(EMPRESA_ID, motoboy.getId())).thenReturn(motoboy);
+        org.mockito.Mockito.doThrow(new BusinessRuleException("A semana já foi fechada"))
+                .when(fechamentoService).exigirAberta(EMPRESA_ID, HOJE.minusDays(2));
+
+        assertThatThrownBy(() -> service.criar(new ValeRequest(motoboy.getId(), HOJE.minusDays(2), BigDecimal.TEN, null)))
+                .isInstanceOf(BusinessRuleException.class);
     }
 }

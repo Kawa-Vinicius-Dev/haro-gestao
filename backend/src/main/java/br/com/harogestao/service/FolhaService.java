@@ -37,6 +37,7 @@ public class FolhaService {
 
     private final JornadaRepository jornadaRepository;
     private final ValeRepository valeRepository;
+    private final FechamentoSemanaService fechamentoService;
     private final UsuarioAutenticadoProvider autenticado;
     private final Clock clock;
 
@@ -72,7 +73,10 @@ public class FolhaService {
         return new FolhaSemanalResponse(semana.inicio(), semana.fim(), semana.dataPagamento(), linhas,
                 linhas.stream().mapToInt(FolhaMotoboy::totalEntregas).sum(),
                 linhas.stream().map(FolhaMotoboy::totalVales).reduce(BigDecimal.ZERO, BigDecimal::add),
-                linhas.stream().map(FolhaMotoboy::total).reduce(BigDecimal.ZERO, BigDecimal::add));
+                linhas.stream().map(FolhaMotoboy::total).reduce(BigDecimal.ZERO, BigDecimal::add),
+                fechamentoService.buscar(empresaId, semana.inicio())
+                        .map(f -> new FolhaSemanalResponse.Fechamento(f.getFechadaEm(), f.getFechadaPor().getNome()))
+                        .orElse(null));
     }
 
     private FolhaMotoboy montarLinha(Usuario motoboy, List<Jornada> jornadas, BigDecimal vales) {

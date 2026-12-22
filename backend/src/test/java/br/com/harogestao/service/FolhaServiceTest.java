@@ -23,6 +23,7 @@ class FolhaServiceTest {
     @Mock JornadaRepository jornadaRepository;
     @Mock ValeRepository valeRepository;
     @Mock UsuarioAutenticadoProvider autenticado;
+    @Mock FechamentoSemanaService fechamentoService;
 
     @Test
     void somaTurnosEEntregasPorDiaEIgnoraRejeitados() {
@@ -40,7 +41,7 @@ class FolhaServiceTest {
         Vale soVale = vale(ana, "80.00", StatusAprovacao.APROVADO);
         when(valeRepository.buscarPorPeriodo(EMPRESA_ID, HOJE, HOJE.plusDays(6))).thenReturn(List.of(aprovado, pendente, soVale));
 
-        FolhaService service = new FolhaService(jornadaRepository, valeRepository, autenticado, CLOCK);
+        FolhaService service = new FolhaService(jornadaRepository, valeRepository, fechamentoService, autenticado, CLOCK);
         FolhaSemanalResponse folha = service.gerar(HOJE.plusDays(3));
 
         assertThat(folha.inicio()).isEqualTo(HOJE);

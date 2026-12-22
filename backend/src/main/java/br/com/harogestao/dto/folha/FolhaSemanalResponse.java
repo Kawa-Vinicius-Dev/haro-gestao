@@ -16,7 +16,12 @@ public record FolhaSemanalResponse(
         List<FolhaMotoboy> motoboys,
         int totalEntregas,
         BigDecimal totalVales,
-        BigDecimal totalGeral) {
+        BigDecimal totalGeral,
+        Fechamento fechamento) {
+
+    /** Nulo enquanto a semana estiver aberta. */
+    public record Fechamento(java.time.LocalDateTime fechadaEm, String fechadaPor) {
+    }
 
     public record FolhaMotoboy(Long motoboyId, String nome, List<FolhaDia> dias, int totalEntregas,
                                BigDecimal totalTurnos, BigDecimal totalValorEntregas, BigDecimal total,
