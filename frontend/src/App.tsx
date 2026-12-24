@@ -42,7 +42,7 @@ export function App() {
   if (carregando) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4">
-        <img src="/favicon.svg" alt="" className="size-14 animate-pulse rounded-2xl" />
+        <img src="/logo.png" alt="" width={56} height={56} className="size-14 animate-pulse rounded-2xl" />
         <Spinner label="Abrindo…" />
       </div>
     )

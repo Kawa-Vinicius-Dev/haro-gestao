@@ -76,7 +76,7 @@ function useContadores(ativo: boolean): Record<Contador, number> {
 function Contagem({ n, className }: { n: number; className?: string }) {
   if (n <= 0) return null
   return (
-    <span className={cx('inline-flex min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[11px] leading-5 font-bold text-white tabular-nums', className)}>
+    <span className={cx('inline-flex min-w-5 items-center justify-center rounded-full bg-accent-600 px-1.5 text-[11px] leading-5 font-bold text-white tabular-nums', className)}>
       {n > 99 ? '99+' : n}
     </span>
   )
@@ -253,7 +253,7 @@ function TrocaVisao({ visao, onTrocar }: { visao: Visao; onTrocar: () => void })
 function Marca({ empresa, compacta }: { empresa: string | null; compacta?: boolean }) {
   return (
     <Link to="/" className="flex min-w-0 items-center gap-2.5">
-      <img src="/favicon.svg" alt="" className={compacta ? 'size-8' : 'size-9'} />
+      <img src="/logo.png" alt="" width={36} height={36} className={compacta ? 'size-8 rounded-lg' : 'size-9 rounded-xl'} />
       <div className="min-w-0 leading-tight">
         <p className="truncate font-bold tracking-tight text-stone-900">{empresa ?? 'Haro Gestão'}</p>
         <p className="text-xs text-stone-500">{empresa ? 'Haro Gestão' : 'Administração'}</p>
