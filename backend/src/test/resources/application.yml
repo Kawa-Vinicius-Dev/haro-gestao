@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:haro;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  timezone: America/Sao_Paulo
+  jwt:
+    secret: segredo-de-teste-com-mais-de-32-caracteres-ok
+    expiration-minutes: 60
+    issuer: haro-gestao
+  cors:
+    allowed-origins: http://localhost:5173
+  super-admin:
+    email: admin@teste.com
+    password: admin123
+    name: Admin Teste
