@@ -29,7 +29,7 @@ import java.util.List;
 public class EmpresaService {
 
     static final BigDecimal VALOR_MANHA_PADRAO = new BigDecimal("60.00");
-    static final BigDecimal VALOR_TARDE_PADRAO = new BigDecimal("45.00");
+    static final BigDecimal VALOR_TARDE_PADRAO = new BigDecimal("40.00");
     static final BigDecimal VALOR_NOITE_PADRAO = new BigDecimal("70.00");
     static final BigDecimal VALOR_ENTREGA_PADRAO = new BigDecimal("1.00");
 

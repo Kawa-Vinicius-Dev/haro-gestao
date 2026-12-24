@@ -44,13 +44,13 @@ class FluxoCompletoIT {
         long motoboyId = criarUsuario(gestor, "João", "joao-" + sufixo + "@haro.com", "MOTOBOY");
         String motoboy = login("joao-" + sufixo + "@haro.com", "senha123");
 
-        // Motoboy registra o dia: manhã + intermédio + noite e 20 entregas = 60 + 45 + 70 + 20.
+        // Motoboy registra o dia: manhã + intermédio + noite e 20 entregas = 60 + 40 + 70 + 20.
         JsonNode jornada = body(perform(post("/api/jornadas"), motoboy,
                 Map.of("turnos", new String[]{"MANHA", "TARDE", "NOITE"}, "quantidadeEntregas", 20))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location")));
         assertThat(jornada.get("status").asText()).isEqualTo("PENDENTE");
-        assertThat(jornada.get("valorTotal").decimalValue()).isEqualByComparingTo("195");
+        assertThat(jornada.get("valorTotal").decimalValue()).isEqualByComparingTo("190");
 
         // Motoboy não pode aprovar o próprio registro nem ver a folha.
         perform(patch("/api/jornadas/" + jornada.get("id").asLong() + "/status"), motoboy, Map.of("status", "APROVADO"))
@@ -65,7 +65,7 @@ class FluxoCompletoIT {
 
         JsonNode folha = body(mvc.perform(get("/api/folhas/semanal").header("Authorization", "Bearer " + gestor))
                 .andExpect(status().isOk()));
-        assertThat(folha.get("totalGeral").decimalValue()).isEqualByComparingTo("195");
+        assertThat(folha.get("totalGeral").decimalValue()).isEqualByComparingTo("190");
         assertThat(folha.get("motoboys").get(0).get("motoboyId").asLong()).isEqualTo(motoboyId);
 
         // Vale pedido pelo motoboy fica pendente.
@@ -86,8 +86,8 @@ class FluxoCompletoIT {
                 .andExpect(status().isCreated());
         JsonNode dash = body(mvc.perform(get("/api/financeiro/dashboard").param("inicio", hoje).param("fim", fim)
                 .header("Authorization", "Bearer " + dono)).andExpect(status().isOk()));
-        assertThat(dash.get("custoMotoboys").decimalValue()).isEqualByComparingTo("195");
-        assertThat(dash.get("saldo").decimalValue()).isEqualByComparingTo("805");
+        assertThat(dash.get("custoMotoboys").decimalValue()).isEqualByComparingTo("190");
+        assertThat(dash.get("saldo").decimalValue()).isEqualByComparingTo("810");
 
         // Dono herda o acesso do gestor (folha) e exporta em PDF e Excel.
         mvc.perform(get("/api/folhas/semanal/exportacao").param("formato", "PDF")

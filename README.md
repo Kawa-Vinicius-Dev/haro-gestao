@@ -22,7 +22,7 @@ O token JWT leva `sub` (id do usuário), `papel` e `empresaId`. Todo acesso a da
 ## Regras de negócio
 
 **Motoboys**
-- Turnos: manhã, intermédio (`TARDE`) e noite, mais um valor por entrega. Padrão R$ 60 / 45 / 70 / 1, editável por gestor e dono em `PUT /api/configuracao-pagamento`.
+- Turnos: manhã, intermédio (`TARDE`) e noite, mais um valor por entrega. Padrão R$ 60 / 40 / 70 / 1, editável por gestor e dono em `PUT /api/configuracao-pagamento`.
 - Os valores são copiados para a jornada no registro: reajustes não mudam pagamentos passados. Ao editar, turnos que já existiam mantêm o valor antigo.
 - Semana de pagamento de quinta a quarta, paga na quinta seguinte (`SemanaPagamento`).
 - Registro do motoboy entra `PENDENTE`; registro lançado por gestor ou dono já entra `APROVADO`. Um registro por motoboy por dia.
