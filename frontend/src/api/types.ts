@@ -209,8 +209,8 @@ export interface DashboardFinanceiro {
   periodoAnterior: { inicio: string; fim: string; receitas: number; despesas: number; saldo: number }
   /** Parte de `receitas` que veio do faturamento diário do gerente. */
   faturamento: number
-  taxasIfood: number
-  ifoodAReceber: number
+  taxasPlataformas: number
+  plataformasAReceber: number
   diasSemFaturamento: string[]
 }
 
@@ -229,18 +229,31 @@ export interface ResumoGestor {
   faturamentoMes: number
 }
 
-/** Canais do faturamento; a ordem aqui é a ordem dos campos no formulário. */
+/**
+ * Canais do faturamento, na ordem do cupom de fechamento ("Canais de venda").
+ * `plataforma`: recebe repasse com desconto de taxa.
+ */
 export const CANAIS = [
-  { canal: 'IFOOD', rotulo: 'iFood', dica: 'Valor bruto das vendas no iFood' },
-  { canal: 'OUTROS', rotulo: 'Balcão e delivery próprio', dica: 'Dinheiro, Pix e cartão fora do iFood' },
+  { canal: 'IFOOD', rotulo: 'iFood', plataforma: true },
+  { canal: 'FOOD_99', rotulo: '99 Food', plataforma: true },
+  { canal: 'TELEFONE', rotulo: 'Telefone e balcão', plataforma: false },
 ] as const
 export type CanalVenda = (typeof CANAIS)[number]['canal']
+export const PLATAFORMAS = CANAIS.filter((c) => c.plataforma)
+export type Plataforma = (typeof PLATAFORMAS)[number]['canal']
+export const rotuloCanal = (c: string) => CANAIS.find((x) => x.canal === c)?.rotulo ?? c
+
+export interface VendaCanal {
+  valor: number
+  pedidos: number | null
+}
 
 export interface FaturamentoDia {
   id: number
   data: string
-  canais: Partial<Record<CanalVenda, number>>
+  canais: Partial<Record<CanalVenda, VendaCanal>>
   total: number
+  pedidos: number | null
   observacao: string | null
   lancadoPor: string
   lancadoEm: string
@@ -255,14 +268,16 @@ export interface FaturamentoPeriodo {
   dias: FaturamentoDia[]
   totalPorCanal: Record<CanalVenda, number>
   total: number
+  totalPedidos: number | null
   diasSemLancamento: string[]
 }
 
-export interface RepasseIfood {
+export interface Repasse {
   id: number
+  plataforma: Plataforma
   inicio: string
   fim: string
-  brutoIfood: number
+  bruto: number
   valorRecebido: number
   taxa: number
   percentualTaxa: number | null

@@ -3,16 +3,18 @@ package br.com.harogestao.service;
 import br.com.harogestao.domain.CanalVenda;
 import br.com.harogestao.domain.FaturamentoDia;
 import br.com.harogestao.domain.Papel;
-import br.com.harogestao.domain.RepasseIfood;
+import br.com.harogestao.domain.RepassePlataforma;
+import br.com.harogestao.domain.VendaCanal;
+import br.com.harogestao.dto.faturamento.VendaCanalDto;
 import br.com.harogestao.domain.Usuario;
 import br.com.harogestao.dto.faturamento.FaturamentoRequest;
-import br.com.harogestao.dto.faturamento.RepasseIfoodRequest;
-import br.com.harogestao.dto.faturamento.RepasseIfoodResponse;
+import br.com.harogestao.dto.faturamento.RepasseRequest;
+import br.com.harogestao.dto.faturamento.RepasseResponse;
 import br.com.harogestao.exception.BusinessRuleException;
 import br.com.harogestao.exception.ConflictException;
 import br.com.harogestao.repository.EmpresaRepository;
 import br.com.harogestao.repository.FaturamentoDiaRepository;
-import br.com.harogestao.repository.RepasseIfoodRepository;
+import br.com.harogestao.repository.RepassePlataformaRepository;
 import br.com.harogestao.repository.UsuarioRepository;
 import br.com.harogestao.security.UsuarioAutenticadoProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +45,7 @@ import static org.mockito.Mockito.*;
 class FaturamentoServiceTest {
 
     @Mock FaturamentoDiaRepository faturamentoRepository;
-    @Mock RepasseIfoodRepository repasseRepository;
+    @Mock RepassePlataformaRepository repasseRepository;
     @Mock EmpresaRepository empresaRepository;
     @Mock UsuarioRepository usuarioRepository;
     @Mock UsuarioAutenticadoProvider autenticado;
@@ -63,7 +65,8 @@ class FaturamentoServiceTest {
     }
 
     private static FaturamentoRequest req(LocalDate data, String ifood, String outros) {
-        return new FaturamentoRequest(data, Map.of(CanalVenda.IFOOD, new BigDecimal(ifood), CanalVenda.OUTROS, new BigDecimal(outros)), null);
+        return new FaturamentoRequest(data, Map.of(CanalVenda.IFOOD, new VendaCanalDto(new BigDecimal(ifood), 10),
+                CanalVenda.TELEFONE, new VendaCanalDto(new BigDecimal(outros), null)), null);
     }
 
     private FaturamentoDia dia(LocalDate data, String ifood, String outros) {
@@ -71,8 +74,8 @@ class FaturamentoServiceTest {
         f.setId(data.toEpochDay());
         f.setEmpresa(empresa());
         f.setData(data);
-        f.getCanais().put(CanalVenda.IFOOD, new BigDecimal(ifood));
-        f.getCanais().put(CanalVenda.OUTROS, new BigDecimal(outros));
+        f.getCanais().put(CanalVenda.IFOOD, new VendaCanal(new BigDecimal(ifood), null));
+        f.getCanais().put(CanalVenda.TELEFONE, new VendaCanal(new BigDecimal(outros), null));
         f.setLancadoPor(gestor);
         f.setLancadoEm(data.atTime(23, 0));
         return f;
@@ -87,6 +90,7 @@ class FaturamentoServiceTest {
         assertThat(r.data()).isEqualTo(HOJE);
         assertThat(r.total()).isEqualByComparingTo("2000.50");
         assertThat(r.lancadoPor()).isEqualTo("Gestor");
+        assertThat(r.pedidos()).isEqualTo(10);
     }
 
     @Test
@@ -148,9 +152,9 @@ class FaturamentoServiceTest {
                 dia(inicio, "500", "300"), dia(inicio.plusDays(1), "500", "0")));
         when(repasseRepository.buscarSobrepostos(EMPRESA_ID, inicio, fim)).thenReturn(List.of());
 
-        RepasseIfoodResponse r = service.lancarRepasse(new RepasseIfoodRequest(inicio, fim, new BigDecimal("880.00"), null, null));
+        RepasseResponse r = service.lancarRepasse(new RepasseRequest(CanalVenda.IFOOD, inicio, fim, new BigDecimal("880.00"), null, null));
 
-        assertThat(r.brutoIfood()).isEqualByComparingTo("1000");
+        assertThat(r.bruto()).isEqualByComparingTo("1000");
         assertThat(r.taxa()).isEqualByComparingTo("120");
         assertThat(r.percentualTaxa()).isEqualByComparingTo("12.0");
         assertThat(r.diasSemFaturamento()).isEqualTo(5);
@@ -159,21 +163,23 @@ class FaturamentoServiceTest {
     @Test
     void repasseNaoSobrepoeOutroPeriodo() {
         when(autenticado.atual()).thenReturn(logado(gestor));
-        RepasseIfood existente = new RepasseIfood();
+        RepassePlataforma existente = new RepassePlataforma();
         existente.setId(1L);
+        existente.setPlataforma(CanalVenda.IFOOD);
         existente.setInicio(HOJE.minusDays(10));
         existente.setFim(HOJE.minusDays(4));
         when(repasseRepository.buscarSobrepostos(eq(EMPRESA_ID), any(), any())).thenReturn(List.of(existente));
 
-        assertThatThrownBy(() -> service.lancarRepasse(new RepasseIfoodRequest(HOJE.minusDays(5), HOJE.minusDays(1),
+        assertThatThrownBy(() -> service.lancarRepasse(new RepasseRequest(CanalVenda.IFOOD, HOJE.minusDays(5), HOJE.minusDays(1),
                 BigDecimal.TEN, null, null))).isInstanceOf(ConflictException.class);
     }
 
     @Test
     void resumoSeparaTaxasEIfoodAReceber() {
         LocalDate inicio = HOJE.minusDays(6);
-        RepasseIfood repasse = new RepasseIfood();
+        RepassePlataforma repasse = new RepassePlataforma();
         repasse.setId(1L);
+        repasse.setPlataforma(CanalVenda.IFOOD);
         repasse.setInicio(inicio);
         repasse.setFim(inicio.plusDays(2));
         repasse.setValorRecebido(new BigDecimal("270"));
@@ -185,8 +191,32 @@ class FaturamentoServiceTest {
         FaturamentoService.Resumo r = service.resumo(EMPRESA_ID, inicio, HOJE);
 
         assertThat(r.total()).isEqualByComparingTo("850");
-        assertThat(r.taxasIfood()).isEqualByComparingTo("30");     // 300 bruto - 270 recebido
+        assertThat(r.taxas()).isEqualByComparingTo("30");     // 300 bruto - 270 recebido
         assertThat(r.taxasPorDia()).containsKey(inicio.plusDays(2));
-        assertThat(r.ifoodAReceber()).isEqualByComparingTo("400"); // hoje ainda sem repasse
+        assertThat(r.aReceber()).isEqualByComparingTo("400"); // hoje ainda sem repasse
+    }
+
+    @Test
+    void repasseDeOutraPlataformaNoMesmoPeriodoNaoConflita() {
+        when(autenticado.atual()).thenReturn(logado(gestor));
+        RepassePlataforma ifood = new RepassePlataforma();
+        ifood.setId(1L);
+        ifood.setPlataforma(CanalVenda.IFOOD);
+        ifood.setInicio(HOJE.minusDays(7));
+        ifood.setFim(HOJE.minusDays(1));
+        when(repasseRepository.buscarSobrepostos(eq(EMPRESA_ID), any(), any())).thenReturn(List.of(ifood));
+
+        RepasseResponse r = service.lancarRepasse(new RepasseRequest(CanalVenda.FOOD_99, HOJE.minusDays(7), HOJE.minusDays(1),
+                BigDecimal.TEN, null, null));
+
+        assertThat(r.plataforma()).isEqualTo(CanalVenda.FOOD_99);
+    }
+
+    @Test
+    void canalSemPlataformaNaoTemRepasse() {
+        when(autenticado.atual()).thenReturn(logado(gestor));
+
+        assertThatThrownBy(() -> service.lancarRepasse(new RepasseRequest(CanalVenda.TELEFONE, HOJE.minusDays(2), HOJE.minusDays(1),
+                BigDecimal.TEN, null, null))).isInstanceOf(BusinessRuleException.class);
     }
 }

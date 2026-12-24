@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ChevronLeft, ChevronRight, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
 import { invalidarOperacional } from '@/api/hooks'
-import { CANAIS, type CanalVenda, type FaturamentoDia, type FaturamentoPeriodo, type RepasseIfood } from '@/api/types'
+import { CANAIS, PLATAFORMAS, rotuloCanal, type CanalVenda, type FaturamentoDia, type FaturamentoPeriodo, type Plataforma, type Repasse } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { useConfirm } from '@/components/confirm'
 import { MoneyInput } from '@/components/inputs'
@@ -44,7 +44,7 @@ export function FaturamentoPage() {
           <span className="min-w-36 text-center text-sm font-semibold">{mes.rotulo}</span>
           <button className="rounded-xl p-2 hover:bg-stone-100 disabled:opacity-30" aria-label="Próximo mês" disabled={mesAtual} onClick={() => setRef(addDays(mes.fim, 1))}><ChevronRight className="size-5" /></button>
         </div>
-        <Segmented<Aba> size="sm" value={aba} onChange={setAba} options={[{ value: 'dias', label: 'Dias' }, { value: 'repasses', label: 'Repasses iFood' }]} />
+        <Segmented<Aba> size="sm" value={aba} onChange={setAba} options={[{ value: 'dias', label: 'Dias' }, { value: 'repasses', label: 'Repasses' }]} />
       </div>
       {aba === 'dias' ? <Dias inicio={mes.inicio} fim={mes.fim} mesAtual={mesAtual} ehDono={ehDono} novoDia={novoDia} onFecharNovoDia={() => setNovoDia(false)} /> : <Repasses inicio={mes.inicio} fim={mes.fim} />}
     </div>
@@ -89,8 +89,9 @@ function Dias({ inicio, fim, mesAtual, ehDono, novoDia, onFecharNovoDia }: { ini
               {!ehDono && q.data.diasSemLancamento.some((d) => !podeLancar(d)) && <p className="mt-2 text-xs">Dias fora do prazo só o dono pode lançar.</p>}
             </div>
           )}
-          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <Stat label="Total do mês" value={formatBRL(q.data.total)} tone="brand" className="col-span-2 sm:col-span-1" />
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Stat label="Total do mês" value={formatBRL(q.data.total)} tone="brand" className="col-span-2 lg:col-span-1"
+              hint={q.data.totalPedidos != null ? `${q.data.totalPedidos} pedidos informados` : undefined} />
             {CANAIS.map((c) => <Stat key={c.canal} label={c.rotulo} value={formatBRL(q.data.totalPorCanal[c.canal] ?? 0)} />)}
           </div>
           {q.data.dias.length === 0 ? (
@@ -104,8 +105,11 @@ function Dias({ inicio, fim, mesAtual, ehDono, novoDia, onFecharNovoDia }: { ini
                     <p className="text-sm font-bold">{formatDataCurta(d.data)}</p>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-stone-600">
-                      {CANAIS.map((c) => `${c.rotulo} ${formatBRL(d.canais[c.canal] ?? 0)}`).join(' · ')}
+                    <p className="text-sm text-stone-600">
+                      {CANAIS.filter((c) => d.canais[c.canal]?.valor).map((c) => {
+                        const v = d.canais[c.canal]!
+                        return `${c.rotulo} ${formatBRL(v.valor)}${v.pedidos != null ? ` (${v.pedidos})` : ''}`
+                      }).join(' · ') || 'Sem vendas'}
                     </p>
                     <p className="truncate text-xs text-stone-500">
                       {d.atualizadoPor ? `Corrigido por ${d.atualizadoPor} em ${formatDataHora(d.atualizadoEm!)}` : `Lançado por ${d.lancadoPor}`}
@@ -131,15 +135,25 @@ function FaturamentoForm({ data: dataInicial, dia, minData, onClose }: { data: s
   const toast = useToast()
   const confirmar = useConfirm()
   const [data, setData] = useState(dataInicial)
-  const [valores, setValores] = useState<Record<CanalVenda, number | null>>(() =>
-    Object.fromEntries(CANAIS.map((c) => [c.canal, dia?.canais[c.canal] ?? null])) as Record<CanalVenda, number | null>)
+  const [valores, setValores] = useState<Record<CanalVenda, { valor: number | null; pedidos: string }>>(() =>
+    Object.fromEntries(CANAIS.map((c) => {
+      const v = dia?.canais[c.canal]
+      return [c.canal, { valor: v?.valor ?? null, pedidos: v?.pedidos != null ? String(v.pedidos) : '' }]
+    })) as Record<CanalVenda, { valor: number | null; pedidos: string }>)
   const [obs, setObs] = useState(dia?.observacao ?? '')
-  const total = CANAIS.reduce((s, c) => s + (valores[c.canal] ?? 0), 0)
-  const preenchido = CANAIS.some((c) => valores[c.canal] != null)
+  const total = CANAIS.reduce((s, c) => s + (valores[c.canal].valor ?? 0), 0)
+  const preenchido = CANAIS.some((c) => valores[c.canal].valor != null)
+  const mudar = (canal: CanalVenda, parcial: Partial<{ valor: number | null; pedidos: string }>) =>
+    setValores((s) => ({ ...s, [canal]: { ...s[canal], ...parcial } }))
 
   const salvar = useMutation({
     mutationFn: () => {
-      const body = { data, canais: Object.fromEntries(CANAIS.map((c) => [c.canal, valores[c.canal] ?? 0])), observacao: obs.trim() || null }
+      // Canal em branco vai como zero, para o dia ficar completo (ex.: nenhum pedido no 99 Food).
+      const canais = Object.fromEntries(CANAIS.map((c) => [c.canal, {
+        valor: valores[c.canal].valor ?? 0,
+        pedidos: valores[c.canal].pedidos === '' ? null : Number(valores[c.canal].pedidos),
+      }]))
+      const body = { data, canais, observacao: obs.trim() || null }
       return dia ? api.put<FaturamentoDia>(`/faturamento/${dia.id}`, body) : api.post<FaturamentoDia>('/faturamento', body)
     },
     onSuccess: () => { toast.ok('Faturamento salvo'); invalidarOperacional(qc); onClose() },
@@ -156,7 +170,7 @@ function FaturamentoForm({ data: dataInicial, dia, minData, onClose }: { data: s
 
   return (
     <Sheet open onClose={onClose} title={dia ? `Faturamento de ${formatDataCurta(dia.data)}` : 'Lançar faturamento'}
-      description="Valor bruto, antes das taxas. As taxas do iFood saem do repasse."
+      description="Copie do cupom de fechamento, em Canais de venda: valor bruto e pedidos. As taxas das plataformas saem do repasse."
       footer={<>
         {dia && <Button variant="secondary" icon={<Trash2 className="size-4 text-red-600" />} loading={excluir.isPending} onClick={remover}>Excluir</Button>}
         <Button className="flex-1" size="lg" loading={salvar.isPending} disabled={!preenchido || !data} onClick={() => salvar.mutate()}>Salvar {formatBRL(total)}</Button>
@@ -166,9 +180,15 @@ function FaturamentoForm({ data: dataInicial, dia, minData, onClose }: { data: s
           <Input type="date" value={data} min={minData} max={hojeISO()} disabled={!!dia} onChange={(e) => setData(e.target.value)} />
         </Field>
         {CANAIS.map((c) => (
-          <Field key={c.canal} label={c.rotulo} hint={c.dica}>
-            <MoneyInput value={valores[c.canal]} onChange={(v) => setValores((s) => ({ ...s, [c.canal]: v }))} />
-          </Field>
+          <div key={c.canal} className="grid grid-cols-[1fr_6.5rem] gap-3">
+            <Field label={c.rotulo}>
+              <MoneyInput value={valores[c.canal].valor} onChange={(v) => mudar(c.canal, { valor: v })} />
+            </Field>
+            <Field label="Pedidos">
+              <Input inputMode="numeric" autoComplete="off" placeholder="opcional" aria-label={`Pedidos ${c.rotulo}`} value={valores[c.canal].pedidos}
+                onChange={(e) => mudar(c.canal, { pedidos: e.target.value.replace(/\D/g, '').slice(0, 5) })} />
+            </Field>
+          </div>
         ))}
         <div className="flex items-center justify-between rounded-xl bg-stone-50 px-4 py-3 text-sm">
           <span className="text-stone-600">Total do dia</span>
@@ -184,33 +204,38 @@ function FaturamentoForm({ data: dataInicial, dia, minData, onClose }: { data: s
 // ---------- repasses do iFood ----------
 
 function Repasses({ inicio, fim }: { inicio: string; fim: string }) {
-  const [form, setForm] = useState<{ repasse?: RepasseIfood } | null>(null)
-  const q = useQuery({ queryKey: ['repasses', inicio, fim], queryFn: () => api.get<RepasseIfood[]>('/faturamento/repasses-ifood', { inicio, fim }) })
+  const [form, setForm] = useState<{ repasse?: Repasse } | null>(null)
+  const q = useQuery({ queryKey: ['repasses', inicio, fim], queryFn: () => api.get<Repasse[]>('/faturamento/repasses', { inicio, fim }) })
   const totalTaxa = q.data?.reduce((s, r) => s + r.taxa, 0) ?? 0
-  const totalBruto = q.data?.reduce((s, r) => s + r.brutoIfood, 0) ?? 0
-  const sugestaoInicio = q.data?.length ? addDays(q.data.map((r) => r.fim).sort().at(-1)!, 1) : undefined
+  const totalBruto = q.data?.reduce((s, r) => s + r.bruto, 0) ?? 0
+  /** Próximo período sugerido por plataforma: o dia seguinte ao último repasse dela. */
+  const sugestaoInicio = (p: Plataforma) => {
+    const fins = q.data?.filter((r) => r.plataforma === p).map((r) => r.fim).sort()
+    return fins?.length ? addDays(fins.at(-1)!, 1) : undefined
+  }
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-stone-500">Quando o iFood pagar, lance o período e o valor que caiu na conta. A taxa é o bruto do período menos o recebido.</p>
+        <p className="text-sm text-stone-500">Quando o iFood ou o 99 Food pagar, lance o período e o valor que caiu na conta. A taxa é o bruto do período menos o recebido.</p>
         <Button icon={<Plus className="size-4" />} onClick={() => setForm({})}>Lançar repasse</Button>
       </div>
       {q.isPending ? <ListSkeleton rows={2} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : q.data.length === 0 ? (
-        <EmptyState icon={<Receipt className="size-6" />} title="Nenhum repasse neste mês" />
+        <EmptyState icon={<Receipt className="size-6" />} title="Nenhum repasse neste mês">O iFood e o 99 Food pagam com desconto das taxas. Lance cada pagamento para ver quanto custam.</EmptyState>
       ) : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3">
-            <Stat label="Taxas iFood no mês" value={formatBRL(totalTaxa)} tone="bad" />
+            <Stat label="Taxas no mês" value={formatBRL(totalTaxa)} tone="bad"
+              hint={PLATAFORMAS.map((p) => `${p.rotulo} ${formatBRL(q.data.filter((r) => r.plataforma === p.canal).reduce((s, r) => s + r.taxa, 0))}`).join(' · ')} />
             <Stat label="% sobre o bruto" value={totalBruto > 0 ? `${((totalTaxa / totalBruto) * 100).toFixed(1).replace('.', ',')}%` : '—'} />
           </div>
           <Card padded={false} className="divide-y divide-stone-100">
             {q.data.map((r) => (
               <div key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{r.inicio === r.fim ? formatDataCurta(r.inicio) : `${formatDataCurta(r.inicio)} a ${formatDataCurta(r.fim)}`}</p>
+                  <p className="font-semibold"><span className="mr-1.5 rounded-md bg-stone-100 px-1.5 py-0.5 text-xs font-semibold text-stone-700">{rotuloCanal(r.plataforma)}</span>{r.inicio === r.fim ? formatDataCurta(r.inicio) : `${formatDataCurta(r.inicio)} a ${formatDataCurta(r.fim)}`}</p>
                   <p className="text-xs text-stone-500">
-                    Bruto {formatBRL(r.brutoIfood)} · recebido {formatBRL(r.valorRecebido)} em {formatDataCurta(r.dataRecebimento)}
+                    Bruto {formatBRL(r.bruto)} · recebido {formatBRL(r.valorRecebido)} em {formatDataCurta(r.dataRecebimento)}
                   </p>
                   {r.diasSemFaturamento > 0 && (
                     <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-700">
@@ -233,12 +258,17 @@ function Repasses({ inicio, fim }: { inicio: string; fim: string }) {
   )
 }
 
-function RepasseForm({ repasse, sugestaoInicio, onClose }: { repasse?: RepasseIfood; sugestaoInicio?: string; onClose: () => void }) {
+function RepasseForm({ repasse, sugestaoInicio, onClose }: { repasse?: Repasse; sugestaoInicio: (p: Plataforma) => string | undefined; onClose: () => void }) {
   const qc = useQueryClient()
   const toast = useToast()
   const confirmar = useConfirm()
   const hoje = hojeISO()
-  const [inicio, setInicio] = useState(repasse?.inicio ?? (sugestaoInicio && sugestaoInicio <= hoje ? sugestaoInicio : addDays(hoje, -7)))
+  const [plataforma, setPlataforma] = useState<Plataforma>(repasse?.plataforma ?? 'IFOOD')
+  const inicioSugerido = (p: Plataforma) => {
+    const s = sugestaoInicio(p)
+    return s && s <= hoje ? s : addDays(hoje, -7)
+  }
+  const [inicio, setInicio] = useState(repasse?.inicio ?? inicioSugerido('IFOOD'))
   const [fim, setFim] = useState(repasse?.fim ?? addDays(hoje, -1))
   const [valor, setValor] = useState<number | null>(repasse?.valorRecebido ?? null)
   const [recebimento, setRecebimento] = useState(repasse?.dataRecebimento ?? hoje)
@@ -246,13 +276,13 @@ function RepasseForm({ repasse, sugestaoInicio, onClose }: { repasse?: RepasseIf
 
   const salvar = useMutation({
     mutationFn: () => {
-      const body = { inicio, fim, valorRecebido: valor, dataRecebimento: recebimento, observacao: obs.trim() || null }
-      return repasse ? api.put<RepasseIfood>(`/faturamento/repasses-ifood/${repasse.id}`, body) : api.post<RepasseIfood>('/faturamento/repasses-ifood', body)
+      const body = { plataforma, inicio, fim, valorRecebido: valor, dataRecebimento: recebimento, observacao: obs.trim() || null }
+      return repasse ? api.put<Repasse>(`/faturamento/repasses/${repasse.id}`, body) : api.post<Repasse>('/faturamento/repasses', body)
     },
     onSuccess: (r) => { toast.ok(`Repasse salvo · taxa ${formatBRL(r.taxa)}`); invalidarOperacional(qc); onClose() },
   })
   const excluir = useMutation({
-    mutationFn: () => api.delete(`/faturamento/repasses-ifood/${repasse!.id}`),
+    mutationFn: () => api.delete(`/faturamento/repasses/${repasse!.id}`),
     onSuccess: () => { toast.ok('Repasse excluído'); invalidarOperacional(qc); onClose() },
     onError: toast.erro,
   })
@@ -262,13 +292,18 @@ function RepasseForm({ repasse, sugestaoInicio, onClose }: { repasse?: RepasseIf
   }
 
   return (
-    <Sheet open onClose={onClose} title={repasse ? 'Editar repasse do iFood' : 'Lançar repasse do iFood'}
-      description="Use as datas de vendas que o extrato do iFood diz que foram pagas."
+    <Sheet open onClose={onClose} title={repasse ? 'Editar repasse' : 'Lançar repasse'}
+      description="Use as datas de vendas que o extrato da plataforma diz que foram pagas."
       footer={<>
         {repasse && <Button variant="secondary" icon={<Trash2 className="size-4 text-red-600" />} loading={excluir.isPending} onClick={remover}>Excluir</Button>}
         <Button className="flex-1" size="lg" loading={salvar.isPending} disabled={!valor || !inicio || !fim || fim < inicio} onClick={() => salvar.mutate()}>Salvar</Button>
       </>}>
       <div className="flex flex-col gap-4">
+        <Field label="Plataforma" required>
+          <Segmented<Plataforma> full value={plataforma}
+            onChange={(p) => { setPlataforma(p); if (!repasse) setInicio(inicioSugerido(p)) }}
+            options={PLATAFORMAS.map((p) => ({ value: p.canal, label: p.rotulo }))} />
+        </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Vendas de" required><Input type="date" value={inicio} max={hoje} onChange={(e) => setInicio(e.target.value)} /></Field>
           <Field label="Até" required error={fim < inicio && 'Antes do início'}><Input type="date" value={fim} min={inicio} max={hoje} onChange={(e) => setFim(e.target.value)} /></Field>

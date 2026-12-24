@@ -3,18 +3,19 @@ package br.com.harogestao.service;
 import br.com.harogestao.domain.CanalVenda;
 import br.com.harogestao.domain.FaturamentoDia;
 import br.com.harogestao.domain.Papel;
-import br.com.harogestao.domain.RepasseIfood;
+import br.com.harogestao.domain.RepassePlataforma;
+import br.com.harogestao.domain.VendaCanal;
 import br.com.harogestao.dto.faturamento.FaturamentoPeriodoResponse;
 import br.com.harogestao.dto.faturamento.FaturamentoRequest;
 import br.com.harogestao.dto.faturamento.FaturamentoResponse;
-import br.com.harogestao.dto.faturamento.RepasseIfoodRequest;
-import br.com.harogestao.dto.faturamento.RepasseIfoodResponse;
+import br.com.harogestao.dto.faturamento.RepasseRequest;
+import br.com.harogestao.dto.faturamento.RepasseResponse;
 import br.com.harogestao.exception.BusinessRuleException;
 import br.com.harogestao.exception.ConflictException;
 import br.com.harogestao.exception.ResourceNotFoundException;
 import br.com.harogestao.repository.EmpresaRepository;
 import br.com.harogestao.repository.FaturamentoDiaRepository;
-import br.com.harogestao.repository.RepasseIfoodRepository;
+import br.com.harogestao.repository.RepassePlataformaRepository;
 import br.com.harogestao.repository.UsuarioRepository;
 import br.com.harogestao.security.UsuarioAutenticado;
 import br.com.harogestao.security.UsuarioAutenticadoProvider;
@@ -41,11 +42,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Faturamento bruto diário (lançado pelo gerente no fechamento de caixa) e repasses do iFood.
+ * Faturamento bruto diário (lançado pelo gerente no fechamento de caixa) e repasses das plataformas
+ * (iFood, 99 Food).
  * <p>
  * Regras: o gerente lança e corrige o dia até o fim do dia seguinte; depois disso só o dono altera,
- * e toda alteração guarda quem mudou e quando. A taxa do iFood é calculada: bruto iFood do período
- * do repasse menos o valor que caiu na conta.
+ * e toda alteração guarda quem mudou e quando. A taxa de cada plataforma é calculada: bruto do canal no
+ * período do repasse menos o valor que caiu na conta.
  */
 @Slf4j
 @Service
@@ -55,7 +57,7 @@ public class FaturamentoService {
     private static final DateTimeFormatter BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final FaturamentoDiaRepository faturamentoRepository;
-    private final RepasseIfoodRepository repasseRepository;
+    private final RepassePlataformaRepository repasseRepository;
     private final EmpresaRepository empresaRepository;
     private final UsuarioRepository usuarioRepository;
     private final UsuarioAutenticadoProvider autenticado;
@@ -74,10 +76,13 @@ public class FaturamentoService {
         for (CanalVenda canal : CanalVenda.values()) {
             porCanal.put(canal, dias.stream().map(d -> d.valor(canal)).reduce(BigDecimal.ZERO, BigDecimal::add));
         }
+        Integer pedidos = dias.stream().map(FaturamentoDia::pedidos).filter(java.util.Objects::nonNull)
+                .reduce(Integer::sum).orElse(null);
         return new FaturamentoPeriodoResponse(inicio, fim,
                 dias.stream().map(d -> FaturamentoResponse.from(d, podeAlterarDia(d.getData(), atual))).toList(),
                 porCanal,
                 porCanal.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add),
+                pedidos,
                 diasSemLancamento(empresaId, inicio, fim, dias));
     }
 
@@ -124,61 +129,69 @@ public class FaturamentoService {
         log.info("Faturamento de {} (empresa {}) excluído pelo usuário {}", f.getData(), f.getEmpresa().getId(), atual.id());
     }
 
-    // ---------- repasses do iFood ----------
+    // ---------- repasses das plataformas ----------
 
     @Transactional(readOnly = true)
-    public List<RepasseIfoodResponse> listarRepasses(LocalDate inicio, LocalDate fim) {
+    public List<RepasseResponse> listarRepasses(LocalDate inicio, LocalDate fim) {
         JornadaService.validarPeriodo(inicio, fim);
         UsuarioAutenticado atual = autenticado.atual();
         return comTaxa(atual.empresaIdObrigatoria(), repasseRepository.buscarSobrepostos(atual.empresaIdObrigatoria(), inicio, fim), atual);
     }
 
     @Transactional
-    public RepasseIfoodResponse lancarRepasse(RepasseIfoodRequest request) {
+    public RepasseResponse lancarRepasse(RepasseRequest request) {
         UsuarioAutenticado atual = autenticado.atual();
         Long empresaId = atual.empresaIdObrigatoria();
         validarPeriodoRepasse(empresaId, request, null);
-        RepasseIfood r = new RepasseIfood();
+        RepassePlataforma r = new RepassePlataforma();
         r.setEmpresa(empresaRepository.getReferenceById(empresaId));
         r.setLancadoPor(usuarioRepository.getReferenceById(atual.id()));
         r.setLancadoEm(LocalDateTime.now(clock));
         preencher(r, request);
-        RepasseIfood salvo = repasseRepository.save(r);
+        RepassePlataforma salvo = repasseRepository.save(r);
         return comTaxa(empresaId, List.of(repasseRepository.buscar(salvo.getId(), empresaId).orElse(salvo)), atual).getFirst();
     }
 
     @Transactional
-    public RepasseIfoodResponse atualizarRepasse(Long id, RepasseIfoodRequest request) {
+    public RepasseResponse atualizarRepasse(Long id, RepasseRequest request) {
         UsuarioAutenticado atual = autenticado.atual();
         Long empresaId = atual.empresaIdObrigatoria();
-        RepasseIfood r = buscarRepasse(id, atual);
+        RepassePlataforma r = buscarRepasse(id, atual);
         exigirPodeAlterarRepasse(r, atual);
         validarPeriodoRepasse(empresaId, request, r.getId());
         preencher(r, request);
         r.setAtualizadoPor(usuarioRepository.getReferenceById(atual.id()));
         r.setAtualizadoEm(LocalDateTime.now(clock));
-        log.info("Repasse iFood {} (empresa {}) alterado pelo usuário {}", r.getId(), empresaId, atual.id());
+        log.info("Repasse {} (empresa {}) alterado pelo usuário {}", r.getId(), empresaId, atual.id());
         return comTaxa(empresaId, List.of(r), atual).getFirst();
     }
 
     @Transactional
     public void excluirRepasse(Long id) {
         UsuarioAutenticado atual = autenticado.atual();
-        RepasseIfood r = buscarRepasse(id, atual);
+        RepassePlataforma r = buscarRepasse(id, atual);
         exigirPodeAlterarRepasse(r, atual);
         repasseRepository.delete(r);
-        log.info("Repasse iFood {} (empresa {}) excluído pelo usuário {}", r.getId(), r.getEmpresa().getId(), atual.id());
+        log.info("Repasse {} (empresa {}) excluído pelo usuário {}", r.getId(), r.getEmpresa().getId(), atual.id());
     }
 
     // ---------- números para o dashboard do dono e a tela do gestor ----------
 
     /**
-     * Faturamento do período para o financeiro. As taxas do iFood entram na data em que termina o
-     * período do repasse; {@code ifoodAReceber} é o bruto iFood de dias que ainda não têm repasse.
+     * Faturamento do período para o financeiro. As taxas das plataformas entram na data em que termina o
+     * período do repasse; {@code aReceber} é o bruto de plataforma em dias que ainda não têm repasse.
      */
     public record Resumo(BigDecimal total, Map<CanalVenda, BigDecimal> porCanal, Map<LocalDate, BigDecimal> porDia,
-                         BigDecimal taxasIfood, Map<LocalDate, BigDecimal> taxasPorDia, BigDecimal ifoodAReceber,
-                         List<LocalDate> diasSemLancamento) {
+                         Map<CanalVenda, BigDecimal> taxasPorPlataforma, Map<LocalDate, BigDecimal> taxasPorDia,
+                         Map<CanalVenda, BigDecimal> aReceberPorPlataforma, List<LocalDate> diasSemLancamento) {
+
+        public BigDecimal taxas() {
+            return taxasPorPlataforma.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        public BigDecimal aReceber() {
+            return aReceberPorPlataforma.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -187,26 +200,33 @@ public class FaturamentoService {
         Map<CanalVenda, BigDecimal> porCanal = new EnumMap<>(CanalVenda.class);
         Map<LocalDate, BigDecimal> porDia = new TreeMap<>();
         for (FaturamentoDia d : dias) {
-            d.getCanais().forEach((canal, valor) -> porCanal.merge(canal, valor, BigDecimal::add));
+            d.getCanais().forEach((canal, venda) -> porCanal.merge(canal, venda.getValor(), BigDecimal::add));
             porDia.merge(d.getData(), d.total(), BigDecimal::add);
         }
 
-        List<RepasseIfood> repasses = repasseRepository.buscarSobrepostos(empresaId, inicio, fim);
-        Map<LocalDate, BigDecimal> brutoIfood = brutoIfoodPorDia(empresaId, repasses, dias);
+        List<RepassePlataforma> repasses = repasseRepository.buscarSobrepostos(empresaId, inicio, fim);
+        Map<CanalVenda, Map<LocalDate, BigDecimal>> bruto = brutoPorPlataformaEDia(empresaId, repasses, dias);
+        Map<CanalVenda, BigDecimal> taxasPorPlataforma = new EnumMap<>(CanalVenda.class);
         Map<LocalDate, BigDecimal> taxasPorDia = new TreeMap<>();
-        for (RepasseIfood r : repasses) {
+        for (RepassePlataforma r : repasses) {
             if (!r.getFim().isBefore(inicio) && !r.getFim().isAfter(fim)) {
-                taxasPorDia.merge(r.getFim(), bruto(brutoIfood, r).subtract(r.getValorRecebido()), BigDecimal::add);
+                BigDecimal taxa = bruto(bruto, r).subtract(r.getValorRecebido());
+                taxasPorPlataforma.merge(r.getPlataforma(), taxa, BigDecimal::add);
+                taxasPorDia.merge(r.getFim(), taxa, BigDecimal::add);
             }
         }
-        BigDecimal aReceber = dias.stream()
-                .filter(d -> repasses.stream().noneMatch(r -> cobre(r, d.getData())))
-                .map(d -> d.valor(CanalVenda.IFOOD))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Map<CanalVenda, BigDecimal> aReceber = new EnumMap<>(CanalVenda.class);
+        for (FaturamentoDia d : dias) {
+            for (CanalVenda canal : CanalVenda.values()) {
+                if (canal.plataforma() && d.valor(canal).signum() > 0
+                        && repasses.stream().noneMatch(r -> r.getPlataforma() == canal && cobre(r, d.getData()))) {
+                    aReceber.merge(canal, d.valor(canal), BigDecimal::add);
+                }
+            }
+        }
 
         return new Resumo(porDia.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add), porCanal, porDia,
-                taxasPorDia.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add), taxasPorDia, aReceber,
-                diasSemLancamento(empresaId, inicio, fim, dias));
+                taxasPorPlataforma, taxasPorDia, aReceber, diasSemLancamento(empresaId, inicio, fim, dias));
     }
 
     // ---------- regras ----------
@@ -230,17 +250,20 @@ public class FaturamentoService {
     }
 
     /** O gerente corrige um repasse até o fim do dia seguinte ao lançamento; o dono, sempre. */
-    private boolean podeAlterarRepasse(RepasseIfood r, UsuarioAutenticado atual) {
+    private boolean podeAlterarRepasse(RepassePlataforma r, UsuarioAutenticado atual) {
         return atual.is(Papel.DONO) || !r.getLancadoEm().toLocalDate().isBefore(hoje().minusDays(1));
     }
 
-    private void exigirPodeAlterarRepasse(RepasseIfood r, UsuarioAutenticado atual) {
+    private void exigirPodeAlterarRepasse(RepassePlataforma r, UsuarioAutenticado atual) {
         if (!podeAlterarRepasse(r, atual)) {
             throw new BusinessRuleException("O prazo para o gerente corrigir este repasse terminou. Peça ao dono para ajustar.");
         }
     }
 
-    private void validarPeriodoRepasse(Long empresaId, RepasseIfoodRequest request, Long ignorarId) {
+    private void validarPeriodoRepasse(Long empresaId, RepasseRequest request, Long ignorarId) {
+        if (!request.plataforma().plataforma()) {
+            throw new BusinessRuleException(request.plataforma().rotulo() + " não tem repasse: só iFood e 99 Food");
+        }
         if (request.fim().isBefore(request.inicio())) {
             throw new BusinessRuleException("O fim do período não pode ser antes do início");
         }
@@ -250,11 +273,11 @@ public class FaturamentoService {
         if (request.inicio().plusDays(62).isBefore(request.fim())) {
             throw new BusinessRuleException("O período do repasse pode ter no máximo 2 meses");
         }
-        List<RepasseIfood> sobrepostos = repasseRepository.buscarSobrepostos(empresaId, request.inicio(), request.fim())
-                .stream().filter(r -> !r.getId().equals(ignorarId)).toList();
+        List<RepassePlataforma> sobrepostos = repasseRepository.buscarSobrepostos(empresaId, request.inicio(), request.fim())
+                .stream().filter(r -> r.getPlataforma() == request.plataforma() && !r.getId().equals(ignorarId)).toList();
         if (!sobrepostos.isEmpty()) {
-            RepasseIfood r = sobrepostos.getFirst();
-            throw new ConflictException("Já existe repasse do iFood de " + BR.format(r.getInicio()) + " a "
+            RepassePlataforma r = sobrepostos.getFirst();
+            throw new ConflictException("Já existe repasse do " + r.getPlataforma().rotulo() + " de " + BR.format(r.getInicio()) + " a "
                     + BR.format(r.getFim()) + ", que cobre parte deste período");
         }
     }
@@ -276,37 +299,42 @@ public class FaturamentoService {
         return faltando;
     }
 
-    private List<RepasseIfoodResponse> comTaxa(Long empresaId, List<RepasseIfood> repasses, UsuarioAutenticado atual) {
+    private List<RepasseResponse> comTaxa(Long empresaId, List<RepassePlataforma> repasses, UsuarioAutenticado atual) {
         if (repasses.isEmpty()) {
             return List.of();
         }
-        Map<LocalDate, BigDecimal> bruto = brutoIfoodPorDia(empresaId, repasses, List.of());
-        return repasses.stream().sorted(Comparator.comparing(RepasseIfood::getInicio).reversed()).map(r -> {
+        Map<CanalVenda, Map<LocalDate, BigDecimal>> bruto = brutoPorPlataformaEDia(empresaId, repasses, List.of());
+        Set<LocalDate> diasLancados = bruto.getOrDefault(null, Map.of()).keySet();
+        return repasses.stream().sorted(Comparator.comparing(RepassePlataforma::getInicio).reversed()).map(r -> {
             BigDecimal b = bruto(bruto, r);
             BigDecimal taxa = b.subtract(r.getValorRecebido());
             BigDecimal pct = b.signum() == 0 ? null : taxa.multiply(BigDecimal.valueOf(100)).divide(b, 1, RoundingMode.HALF_UP);
             int semFaturamento = 0;
             for (LocalDate d = r.getInicio(); !d.isAfter(r.getFim()); d = d.plusDays(1)) {
-                if (!bruto.containsKey(d)) {
+                if (!diasLancados.contains(d)) {
                     semFaturamento++;
                 }
             }
-            return new RepasseIfoodResponse(r.getId(), r.getInicio(), r.getFim(), b, r.getValorRecebido(), taxa, pct,
-                    r.getDataRecebimento(), r.getObservacao(), semFaturamento,
+            return new RepasseResponse(r.getId(), r.getPlataforma(), r.getInicio(), r.getFim(), b, r.getValorRecebido(),
+                    taxa, pct, r.getDataRecebimento(), r.getObservacao(), semFaturamento,
                     r.getLancadoPor().getNome(), r.getLancadoEm(),
                     r.getAtualizadoPor() == null ? null : r.getAtualizadoPor().getNome(), r.getAtualizadoEm(),
                     podeAlterarRepasse(r, atual));
         }).toList();
     }
 
-    /** Bruto iFood por dia cobrindo todos os repasses (que podem passar do período consultado). */
-    private Map<LocalDate, BigDecimal> brutoIfoodPorDia(Long empresaId, List<RepasseIfood> repasses, List<FaturamentoDia> jaCarregados) {
-        Map<LocalDate, BigDecimal> bruto = new HashMap<>();
+    /**
+     * Bruto por plataforma e dia cobrindo todos os repasses (que podem passar do período consultado).
+     * A chave {@code null} guarda os dias com faturamento lançado, para o aviso de dias faltando.
+     */
+    private Map<CanalVenda, Map<LocalDate, BigDecimal>> brutoPorPlataformaEDia(Long empresaId, List<RepassePlataforma> repasses,
+                                                                          List<FaturamentoDia> jaCarregados) {
+        Map<CanalVenda, Map<LocalDate, BigDecimal>> bruto = new HashMap<>();
         if (repasses.isEmpty()) {
             return bruto;
         }
-        LocalDate de = repasses.stream().map(RepasseIfood::getInicio).min(Comparator.naturalOrder()).orElseThrow();
-        LocalDate ate = repasses.stream().map(RepasseIfood::getFim).max(Comparator.naturalOrder()).orElseThrow();
+        LocalDate de = repasses.stream().map(RepassePlataforma::getInicio).min(Comparator.naturalOrder()).orElseThrow();
+        LocalDate ate = repasses.stream().map(RepassePlataforma::getFim).max(Comparator.naturalOrder()).orElseThrow();
         Map<LocalDate, FaturamentoDia> dias = new HashMap<>(jaCarregados.stream()
                 .collect(Collectors.toMap(FaturamentoDia::getData, Function.identity())));
         boolean faltaCarregar = jaCarregados.isEmpty()
@@ -315,31 +343,41 @@ public class FaturamentoService {
         if (faltaCarregar) {
             faturamentoRepository.buscarPorPeriodo(empresaId, de, ate).forEach(d -> dias.put(d.getData(), d));
         }
-        dias.values().forEach(d -> bruto.put(d.getData(), d.valor(CanalVenda.IFOOD)));
+        for (FaturamentoDia d : dias.values()) {
+            bruto.computeIfAbsent(null, k -> new HashMap<>()).put(d.getData(), d.total());
+            for (CanalVenda canal : CanalVenda.values()) {
+                if (canal.plataforma()) {
+                    bruto.computeIfAbsent(canal, k -> new HashMap<>()).put(d.getData(), d.valor(canal));
+                }
+            }
+        }
         return bruto;
     }
 
-    private static BigDecimal bruto(Map<LocalDate, BigDecimal> brutoIfood, RepasseIfood r) {
+    private static BigDecimal bruto(Map<CanalVenda, Map<LocalDate, BigDecimal>> bruto, RepassePlataforma r) {
+        Map<LocalDate, BigDecimal> doCanal = bruto.getOrDefault(r.getPlataforma(), Map.of());
         BigDecimal total = BigDecimal.ZERO;
         for (LocalDate d = r.getInicio(); !d.isAfter(r.getFim()); d = d.plusDays(1)) {
-            total = total.add(brutoIfood.getOrDefault(d, BigDecimal.ZERO));
+            total = total.add(doCanal.getOrDefault(d, BigDecimal.ZERO));
         }
         return total;
     }
 
-    private static boolean cobre(RepasseIfood r, LocalDate data) {
+    private static boolean cobre(RepassePlataforma r, LocalDate data) {
         return !data.isBefore(r.getInicio()) && !data.isAfter(r.getFim());
     }
 
     private static void preencher(FaturamentoDia f, FaturamentoRequest request) {
-        Map<CanalVenda, BigDecimal> canais = new EnumMap<>(CanalVenda.class);
-        request.canais().forEach((canal, valor) -> canais.put(canal, valor.setScale(2, RoundingMode.HALF_UP)));
+        Map<CanalVenda, VendaCanal> canais = new EnumMap<>(CanalVenda.class);
+        request.canais().forEach((canal, venda) ->
+                canais.put(canal, new VendaCanal(venda.valor().setScale(2, RoundingMode.HALF_UP), venda.pedidos())));
         f.getCanais().clear();
         f.getCanais().putAll(canais);
         f.setObservacao(limpar(request.observacao()));
     }
 
-    private void preencher(RepasseIfood r, RepasseIfoodRequest request) {
+    private void preencher(RepassePlataforma r, RepasseRequest request) {
+        r.setPlataforma(request.plataforma());
         r.setInicio(request.inicio());
         r.setFim(request.fim());
         r.setValorRecebido(request.valorRecebido().setScale(2, RoundingMode.HALF_UP));
@@ -356,9 +394,9 @@ public class FaturamentoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Faturamento", id));
     }
 
-    private RepasseIfood buscarRepasse(Long id, UsuarioAutenticado atual) {
+    private RepassePlataforma buscarRepasse(Long id, UsuarioAutenticado atual) {
         return repasseRepository.buscar(id, atual.empresaIdObrigatoria())
-                .orElseThrow(() -> new ResourceNotFoundException("Repasse do iFood", id));
+                .orElseThrow(() -> new ResourceNotFoundException("Repasse", id));
     }
 
     private LocalDate hoje() {

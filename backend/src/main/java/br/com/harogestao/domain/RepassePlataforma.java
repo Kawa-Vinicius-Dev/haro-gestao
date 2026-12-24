@@ -10,15 +10,15 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Valor que o iFood pagou referente a um período de vendas. A taxa não é guardada:
- * é calculada como bruto iFood do período menos o valor recebido.
+ * Valor que uma plataforma (iFood, 99 Food) pagou referente a um período de vendas. A taxa não é
+ * guardada: é o bruto do canal no período menos o valor recebido.
  */
 @Entity
-@Table(name = "repasse_ifood")
+@Table(name = "repasse_plataforma")
 @Getter
 @Setter
 @NoArgsConstructor
-public class RepasseIfood {
+public class RepassePlataforma {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -27,6 +27,10 @@ public class RepasseIfood {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "empresa_id", nullable = false)
     private Empresa empresa;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private CanalVenda plataforma;
 
     @Column(nullable = false)
     private LocalDate inicio;

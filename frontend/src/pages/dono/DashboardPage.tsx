@@ -77,8 +77,8 @@ function Conteudo({ d }: { d: DashboardFinanceiro }) {
           actions={<Link to="/gestor/faturamento" className="text-sm font-semibold text-brand-700 hover:underline">Ver dias →</Link>} />
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
           <div><dt className="text-xs text-stone-500">Bruto no período</dt><dd className="text-lg font-bold tabular-nums">{formatBRL(d.faturamento)}</dd></div>
-          <div><dt className="text-xs text-stone-500">Taxas iFood</dt><dd className="text-lg font-bold text-red-700 tabular-nums">{formatBRL(d.taxasIfood)}</dd></div>
-          <div><dt className="text-xs text-stone-500">iFood a receber</dt><dd className="text-lg font-bold tabular-nums">{formatBRL(d.ifoodAReceber)}</dd><p className="text-[11px] text-stone-500">sem repasse lançado</p></div>
+          <div><dt className="text-xs text-stone-500">Taxas iFood e 99 Food</dt><dd className="text-lg font-bold text-red-700 tabular-nums">{formatBRL(d.taxasPlataformas)}</dd></div>
+          <div><dt className="text-xs text-stone-500">A receber das plataformas</dt><dd className="text-lg font-bold tabular-nums">{formatBRL(d.plataformasAReceber)}</dd><p className="text-[11px] text-stone-500">sem repasse lançado</p></div>
           <div><dt className="text-xs text-stone-500">Outras receitas</dt><dd className="text-lg font-bold tabular-nums">{formatBRL(d.receitas - d.faturamento)}</dd><p className="text-[11px] text-stone-500">lançadas por você</p></div>
         </dl>
         {d.diasSemFaturamento.length > 0 && (
@@ -129,7 +129,7 @@ function Conteudo({ d }: { d: DashboardFinanceiro }) {
       </div>
 
       <p className="text-xs text-stone-500">
-        Comparação com {formatData(d.periodoAnterior.inicio)} a {formatData(d.periodoAnterior.fim)}. O custo com motoboys vem dos turnos aprovados e as taxas do iFood, dos repasses.
+        Comparação com {formatData(d.periodoAnterior.inicio)} a {formatData(d.periodoAnterior.fim)}. O custo com motoboys vem dos turnos aprovados e as taxas do iFood e do 99 Food, dos repasses.
       </p>
     </div>
   )

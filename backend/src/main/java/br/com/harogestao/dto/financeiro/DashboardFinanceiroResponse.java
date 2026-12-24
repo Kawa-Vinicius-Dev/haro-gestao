@@ -8,7 +8,7 @@ import java.util.List;
  * Visão financeira do período. O custo com motoboys vem automaticamente das
  * jornadas aprovadas, sem precisar ser lançado à mão. {@code receitas} soma o faturamento
  * diário lançado pelo gerente ({@code faturamento}) e as receitas lançadas à mão pelo dono;
- * as taxas do iFood (bruto menos repasse) entram em {@code despesasTotais}.
+ * as taxas das plataformas (bruto menos repasse) entram em {@code despesasTotais}.
  */
 public record DashboardFinanceiroResponse(
         LocalDate inicio,
@@ -23,8 +23,10 @@ public record DashboardFinanceiroResponse(
         List<Dia> porDia,
         Comparativo periodoAnterior,
         BigDecimal faturamento,
-        BigDecimal taxasIfood,
-        BigDecimal ifoodAReceber,
+        /** Taxas de iFood e 99 Food (bruto menos repasse), já somadas em despesasTotais. */
+        BigDecimal taxasPlataformas,
+        /** Bruto de plataforma em dias ainda sem repasse lançado. */
+        BigDecimal plataformasAReceber,
         List<LocalDate> diasSemFaturamento) {
 
     /** Mesmo número de dias, imediatamente antes do período consultado. */

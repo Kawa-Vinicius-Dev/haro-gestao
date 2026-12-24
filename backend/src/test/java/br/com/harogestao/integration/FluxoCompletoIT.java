@@ -297,30 +297,35 @@ class FluxoCompletoIT {
         String ontem = hoje.minusDays(1).toString();
         String velho = hoje.minusDays(3).toString();
 
-        perform(post("/api/faturamento"), motoboy, Map.of("canais", Map.of("IFOOD", 1))).andExpect(status().isForbidden());
+        perform(post("/api/faturamento"), motoboy, Map.of("canais", Map.of("IFOOD", Map.of("valor", 1)))).andExpect(status().isForbidden());
 
-        perform(post("/api/faturamento"), gestor, Map.of("data", ontem, "canais", Map.of("IFOOD", 1000, "OUTROS", 500)))
+        perform(post("/api/faturamento"), gestor, Map.of("data", ontem, "canais", Map.of(
+                "IFOOD", Map.of("valor", 900, "pedidos", 20), "FOOD_99", Map.of("valor", 100), "TELEFONE", Map.of("valor", 500))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.total").value(1500));
-        perform(post("/api/faturamento"), gestor, Map.of("data", ontem, "canais", Map.of("IFOOD", 1)))
+                .andExpect(jsonPath("$.total").value(1500))
+                .andExpect(jsonPath("$.pedidos").value(20));
+        perform(post("/api/faturamento"), gestor, Map.of("data", ontem, "canais", Map.of("IFOOD", Map.of("valor", 1))))
                 .andExpect(status().isConflict());
         // Fora do prazo do gerente; o dono pode.
-        perform(post("/api/faturamento"), gestor, Map.of("data", velho, "canais", Map.of("OUTROS", 100)))
+        perform(post("/api/faturamento"), gestor, Map.of("data", velho, "canais", Map.of("TELEFONE", Map.of("valor", 100))))
                 .andExpect(status().isUnprocessableEntity());
-        perform(post("/api/faturamento"), dono, Map.of("data", velho, "canais", Map.of("OUTROS", 100)))
+        perform(post("/api/faturamento"), dono, Map.of("data", velho, "canais", Map.of("TELEFONE", Map.of("valor", 100))))
                 .andExpect(status().isCreated());
 
-        // iFood pagou 880 pelos 1000 brutos de ontem: 120 de taxa.
-        perform(post("/api/faturamento/repasses-ifood"), gestor, Map.of("inicio", ontem, "fim", ontem, "valorRecebido", 880))
+        // iFood pagou 792 pelos 900 brutos de ontem (108 de taxa) e o 99 Food, 88 pelos 100 (12).
+        perform(post("/api/faturamento/repasses"), gestor, Map.of("plataforma", "IFOOD", "inicio", ontem, "fim", ontem, "valorRecebido", 792))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.taxa").value(120.0));
+                .andExpect(jsonPath("$.taxa").value(108.0));
+        perform(post("/api/faturamento/repasses"), gestor, Map.of("plataforma", "FOOD_99", "inicio", ontem, "fim", ontem, "valorRecebido", 88))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.taxa").value(12.0));
 
         mvc.perform(get("/api/financeiro/dashboard").param("inicio", velho).param("fim", hoje.toString())
                         .header("Authorization", "Bearer " + dono))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.faturamento").value(1600.0))
                 .andExpect(jsonPath("$.receitas").value(1600.0))
-                .andExpect(jsonPath("$.taxasIfood").value(120.0))
+                .andExpect(jsonPath("$.taxasPlataformas").value(120.0))
                 .andExpect(jsonPath("$.despesasTotais").value(120.0))
                 .andExpect(jsonPath("$.diasSemFaturamento.length()").value(1));
 

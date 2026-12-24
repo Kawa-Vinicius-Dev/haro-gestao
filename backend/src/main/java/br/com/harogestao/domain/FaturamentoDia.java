@@ -34,8 +34,7 @@ public class FaturamentoDia {
     @CollectionTable(name = "faturamento_canal", joinColumns = @JoinColumn(name = "faturamento_id"))
     @MapKeyEnumerated(EnumType.STRING)
     @MapKeyColumn(name = "canal", length = 20)
-    @Column(name = "valor", nullable = false, precision = 12, scale = 2)
-    private Map<CanalVenda, BigDecimal> canais = new EnumMap<>(CanalVenda.class);
+    private Map<CanalVenda, VendaCanal> canais = new EnumMap<>(CanalVenda.class);
 
     @Column(length = 500)
     private String observacao;
@@ -55,10 +54,17 @@ public class FaturamentoDia {
     private LocalDateTime atualizadoEm;
 
     public BigDecimal total() {
-        return canais.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return canais.values().stream().map(VendaCanal::getValor).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public BigDecimal valor(CanalVenda canal) {
-        return canais.getOrDefault(canal, BigDecimal.ZERO);
+        VendaCanal venda = canais.get(canal);
+        return venda == null ? BigDecimal.ZERO : venda.getValor();
+    }
+
+    /** Soma dos pedidos informados; nulo se nenhum canal informou. */
+    public Integer pedidos() {
+        return canais.values().stream().map(VendaCanal::getPedidos).filter(java.util.Objects::nonNull)
+                .reduce(Integer::sum).orElse(null);
     }
 }

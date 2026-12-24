@@ -1,18 +1,21 @@
 package br.com.harogestao.dto.faturamento;
 
+import br.com.harogestao.domain.CanalVenda;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Repasse com a taxa calculada: {@code taxa = brutoIfood - valorRecebido}.
- * {@code diasSemFaturamento} avisa quando o bruto do período está incompleto e a taxa pode estar errada.
+ * Repasse com a taxa calculada: {@code taxa = bruto - valorRecebido}, onde bruto é o faturamento do
+ * canal da plataforma no período. {@code diasSemFaturamento} avisa que o bruto pode estar incompleto.
  */
-public record RepasseIfoodResponse(
+public record RepasseResponse(
         Long id,
+        CanalVenda plataforma,
         LocalDate inicio,
         LocalDate fim,
-        BigDecimal brutoIfood,
+        BigDecimal bruto,
         BigDecimal valorRecebido,
         BigDecimal taxa,
         BigDecimal percentualTaxa,

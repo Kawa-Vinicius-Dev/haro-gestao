@@ -9,7 +9,7 @@ import java.util.Map;
 
 /**
  * Histórico de faturamento do período, com totais por canal e os dias (até ontem)
- * que ficaram sem lançamento.
+ * que ficaram sem lançamento. {@code totalPedidos} soma só os dias que informaram pedidos.
  */
 public record FaturamentoPeriodoResponse(
         LocalDate inicio,
@@ -17,5 +17,6 @@ public record FaturamentoPeriodoResponse(
         List<FaturamentoResponse> dias,
         Map<CanalVenda, BigDecimal> totalPorCanal,
         BigDecimal total,
+        Integer totalPedidos,
         List<LocalDate> diasSemLancamento) {
 }

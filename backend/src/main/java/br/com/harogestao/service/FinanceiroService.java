@@ -47,7 +47,6 @@ import java.util.stream.Collectors;
 public class FinanceiroService {
 
     public static final String CATEGORIA_MOTOBOYS = "Motoboys";
-    public static final String CATEGORIA_TAXAS_IFOOD = "Taxas iFood";
 
     private final LancamentoRepository lancamentoRepository;
     private final JornadaRepository jornadaRepository;
@@ -105,15 +104,17 @@ public class FinanceiroService {
         BigDecimal receitas = somar(lancamentos, TipoLancamento.RECEITA).add(fat.total());
         BigDecimal despesasLancadas = somar(lancamentos, TipoLancamento.DESPESA);
         BigDecimal custoMotoboys = jornadas.stream().map(Jornada::valorTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal despesasTotais = despesasLancadas.add(custoMotoboys).add(fat.taxasIfood());
+        BigDecimal despesasTotais = despesasLancadas.add(custoMotoboys).add(fat.taxas());
 
         List<CategoriaValor> despesasPorCategoria = new ArrayList<>(porCategoria(lancamentos, TipoLancamento.DESPESA));
         if (custoMotoboys.signum() > 0) {
             despesasPorCategoria.add(new CategoriaValor(CATEGORIA_MOTOBOYS, custoMotoboys));
         }
-        if (fat.taxasIfood().signum() != 0) {
-            despesasPorCategoria.add(new CategoriaValor(CATEGORIA_TAXAS_IFOOD, fat.taxasIfood()));
-        }
+        fat.taxasPorPlataforma().forEach((plataforma, taxa) -> {
+            if (taxa.signum() != 0) {
+                despesasPorCategoria.add(new CategoriaValor("Taxas " + plataforma.rotulo(), taxa));
+            }
+        });
         despesasPorCategoria.sort(Comparator.comparing(CategoriaValor::valor).reversed());
 
         List<CategoriaValor> receitasPorCategoria = new ArrayList<>(porCategoria(lancamentos, TipoLancamento.RECEITA));
@@ -133,7 +134,7 @@ public class FinanceiroService {
         return new DashboardFinanceiroResponse(inicio, fim, receitas, despesasLancadas, custoMotoboys,
                 despesasTotais, receitas.subtract(despesasTotais), despesasPorCategoria,
                 receitasPorCategoria, dias, comparativo(empresaId, inicio, fim),
-                fat.total(), fat.taxasIfood(), fat.ifoodAReceber(), fat.diasSemLancamento());
+                fat.total(), fat.taxas(), fat.aReceber(), fat.diasSemLancamento());
     }
 
     private DashboardFinanceiroResponse.Comparativo comparativo(Long empresaId, LocalDate inicio, LocalDate fim) {
@@ -147,7 +148,7 @@ public class FinanceiroService {
                 .map(Jornada::valorTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         FaturamentoService.Resumo fat = faturamentoService.resumo(empresaId, inicioAnterior, fimAnterior);
         BigDecimal receitas = somar(lancamentos, TipoLancamento.RECEITA).add(fat.total());
-        BigDecimal despesas = somar(lancamentos, TipoLancamento.DESPESA).add(motoboys).add(fat.taxasIfood());
+        BigDecimal despesas = somar(lancamentos, TipoLancamento.DESPESA).add(motoboys).add(fat.taxas());
         return new DashboardFinanceiroResponse.Comparativo(inicioAnterior, fimAnterior, receitas, despesas,
                 receitas.subtract(despesas));
     }

@@ -3,8 +3,8 @@ package br.com.harogestao.controller;
 import br.com.harogestao.dto.faturamento.FaturamentoPeriodoResponse;
 import br.com.harogestao.dto.faturamento.FaturamentoRequest;
 import br.com.harogestao.dto.faturamento.FaturamentoResponse;
-import br.com.harogestao.dto.faturamento.RepasseIfoodRequest;
-import br.com.harogestao.dto.faturamento.RepasseIfoodResponse;
+import br.com.harogestao.dto.faturamento.RepasseRequest;
+import br.com.harogestao.dto.faturamento.RepasseResponse;
 import br.com.harogestao.service.FaturamentoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Faturamento diário e repasses do iFood: gerente lança, dono vê e corrige fora do prazo. */
+/** Faturamento diário e repasses das plataformas: gerente lança, dono vê e corrige fora do prazo. */
 @RestController
 @RequestMapping("/api/faturamento")
 @RequiredArgsConstructor
@@ -49,25 +49,25 @@ public class FaturamentoController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/repasses-ifood")
-    public List<RepasseIfoodResponse> listarRepasses(
+    @GetMapping("/repasses")
+    public List<RepasseResponse> listarRepasses(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim) {
         return faturamentoService.listarRepasses(inicio, fim);
     }
 
-    @PostMapping("/repasses-ifood")
-    public ResponseEntity<RepasseIfoodResponse> lancarRepasse(@Valid @RequestBody RepasseIfoodRequest request) {
-        RepasseIfoodResponse criado = faturamentoService.lancarRepasse(request);
+    @PostMapping("/repasses")
+    public ResponseEntity<RepasseResponse> lancarRepasse(@Valid @RequestBody RepasseRequest request) {
+        RepasseResponse criado = faturamentoService.lancarRepasse(request);
         return Created.em(criado.id(), criado);
     }
 
-    @PutMapping("/repasses-ifood/{id}")
-    public RepasseIfoodResponse atualizarRepasse(@PathVariable Long id, @Valid @RequestBody RepasseIfoodRequest request) {
+    @PutMapping("/repasses/{id}")
+    public RepasseResponse atualizarRepasse(@PathVariable Long id, @Valid @RequestBody RepasseRequest request) {
         return faturamentoService.atualizarRepasse(id, request);
     }
 
-    @DeleteMapping("/repasses-ifood/{id}")
+    @DeleteMapping("/repasses/{id}")
     public ResponseEntity<Void> excluirRepasse(@PathVariable Long id) {
         faturamentoService.excluirRepasse(id);
         return ResponseEntity.noContent().build();
