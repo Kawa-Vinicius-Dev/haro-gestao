@@ -12,7 +12,8 @@ import { formatBRL, formatDataCurta, hojeISO } from '@/lib/format'
 
 /** Sugestões iniciais; as categorias já usadas pela loja vêm da API e aparecem primeiro. */
 const SUGESTOES: Record<TipoLancamento, string[]> = {
-  RECEITA: ['Vendas salão', 'Vendas delivery', 'iFood', 'Outros'],
+  // Vendas da loja vêm do faturamento diário do gerente; aqui só o que não passa pelo caixa.
+  RECEITA: ['Eventos', 'Rendimentos', 'Reembolsos', 'Outros'],
   DESPESA: ['Fornecedores', 'Peixes', 'Embalagens', 'Aluguel', 'Energia', 'Água', 'Gás', 'Salários', 'Impostos', 'Manutenção', 'Marketing', 'Outros'],
 }
 
@@ -130,6 +131,11 @@ function LancamentoForm({ lancamento, tipoInicial, onClose }: { lancamento?: Lan
       footer={<Button className="flex-1" size="lg" loading={salvar.isPending} disabled={!categoria.trim() || !valor || !data} onClick={() => salvar.mutate()}>Salvar</Button>}>
       <div className="flex flex-col gap-4">
         <Segmented full value={tipo} onChange={(t) => { setTipo(t); setCategoria('') }} options={[{ value: 'DESPESA', label: 'Despesa' }, { value: 'RECEITA', label: 'Receita' }]} />
+        {tipo === 'RECEITA' && (
+          <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-900">
+            As vendas da loja já entram pelo <b>faturamento diário</b> do gerente. Lance aqui só outras receitas, para não contar em dobro.
+          </p>
+        )}
         <Field label="Valor" required>
           <MoneyInput value={valor} onChange={setValor} inputClassName="h-14 text-xl font-semibold" autoFocus={!lancamento} />
         </Field>

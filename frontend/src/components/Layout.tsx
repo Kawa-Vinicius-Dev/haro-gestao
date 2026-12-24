@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import {
   ArrowLeftRight, Banknote, BarChart3, Bike, Boxes, Building2, CalendarCheck, ChevronRight, ClipboardList,
-  FileSpreadsheet, Home, LayoutGrid, LogOut, Settings, ShoppingCart, UserRound, Users, Wallet,
+  FileSpreadsheet, Home, Receipt, LayoutGrid, LogOut, Settings, ShoppingCart, UserRound, Users, Wallet,
 } from 'lucide-react'
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -11,7 +11,7 @@ import type { ResumoGestor } from '@/api/types'
 import { useConfirm } from './confirm'
 import { Avatar, Sheet, Spinner, cx } from './ui'
 
-type Contador = 'jornadas' | 'vales' | 'estoque'
+type Contador = 'jornadas' | 'vales' | 'estoque' | 'faturamento'
 
 interface NavItem {
   to: string
@@ -36,6 +36,7 @@ export const NAV: Record<Visao, NavItem[]> = {
     { to: '/', label: 'Início', icon: <Home className={ic} />, barra: true, grupo: 'Operação' },
     { to: '/gestor/jornadas', label: 'Turnos', icon: <CalendarCheck className={ic} />, barra: true, contador: 'jornadas', grupo: 'Operação' },
     { to: '/gestor/vales', label: 'Vales', icon: <Wallet className={ic} />, barra: true, contador: 'vales', grupo: 'Operação' },
+    { to: '/gestor/faturamento', label: 'Faturamento', icon: <Receipt className={ic} />, contador: 'faturamento', grupo: 'Operação' },
     { to: '/gestor/folha', label: 'Folha semanal', icon: <ClipboardList className={ic} />, grupo: 'Operação' },
     { to: '/gestor/estoque', label: 'Estoque', icon: <Boxes className={ic} />, barra: true, grupo: 'Estoque' },
     { to: '/gestor/estoque/compras', label: 'Lista de compras', icon: <ShoppingCart className={ic} />, contador: 'estoque', grupo: 'Estoque' },
@@ -45,6 +46,7 @@ export const NAV: Record<Visao, NavItem[]> = {
   DONO: [
     { to: '/', label: 'Dashboard', icon: <BarChart3 className={ic} />, barra: true, grupo: 'Financeiro' },
     { to: '/dono/financeiro', label: 'Lançamentos', icon: <Banknote className={ic} />, barra: true, grupo: 'Financeiro' },
+    { to: '/gestor/faturamento', label: 'Faturamento', icon: <Receipt className={ic} />, grupo: 'Financeiro' },
     { to: '/dono/relatorios', label: 'Relatórios', icon: <FileSpreadsheet className={ic} />, barra: true, grupo: 'Financeiro' },
     { to: '/gestor/equipe', label: 'Equipe', icon: <Users className={ic} />, grupo: 'Configurações' },
     { to: '/gestor/valores', label: 'Valores dos turnos', icon: <Settings className={ic} />, grupo: 'Configurações' },
@@ -70,6 +72,8 @@ function useContadores(ativo: boolean): Record<Contador, number> {
     jornadas: q.data?.jornadasPendentes ?? 0,
     vales: q.data?.valesPendentes ?? 0,
     estoque: q.data?.itensAbaixoDoMinimo ?? 0,
+    // Ontem ficou sem faturamento: aparece como pendência até o gerente lançar.
+    faturamento: q.data && !q.data.faturamentoOntemLancado ? 1 : 0,
   }
 }
 

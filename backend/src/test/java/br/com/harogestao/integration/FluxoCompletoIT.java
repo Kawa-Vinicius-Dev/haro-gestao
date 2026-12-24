@@ -282,6 +282,52 @@ class FluxoCompletoIT {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void faturamentoDoGerenteEntraNoDashboardComTaxaDoIfood() throws Exception {
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        String admin = login("admin@teste.com", "admin123");
+        criarEmpresa(admin, "Fat " + sufixo, "dono-fat-" + sufixo + "@haro.com");
+        String dono = login("dono-fat-" + sufixo + "@haro.com", "senha123");
+        criarUsuario(dono, "Gerente", "ger-fat-" + sufixo + "@haro.com", "GESTOR");
+        String gestor = login("ger-fat-" + sufixo + "@haro.com", "senha123");
+        criarUsuario(gestor, "Moto", "moto-fat-" + sufixo + "@haro.com", "MOTOBOY");
+        String motoboy = login("moto-fat-" + sufixo + "@haro.com", "senha123");
+
+        java.time.LocalDate hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+        String ontem = hoje.minusDays(1).toString();
+        String velho = hoje.minusDays(3).toString();
+
+        perform(post("/api/faturamento"), motoboy, Map.of("canais", Map.of("IFOOD", 1))).andExpect(status().isForbidden());
+
+        perform(post("/api/faturamento"), gestor, Map.of("data", ontem, "canais", Map.of("IFOOD", 1000, "OUTROS", 500)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.total").value(1500));
+        perform(post("/api/faturamento"), gestor, Map.of("data", ontem, "canais", Map.of("IFOOD", 1)))
+                .andExpect(status().isConflict());
+        // Fora do prazo do gerente; o dono pode.
+        perform(post("/api/faturamento"), gestor, Map.of("data", velho, "canais", Map.of("OUTROS", 100)))
+                .andExpect(status().isUnprocessableEntity());
+        perform(post("/api/faturamento"), dono, Map.of("data", velho, "canais", Map.of("OUTROS", 100)))
+                .andExpect(status().isCreated());
+
+        // iFood pagou 880 pelos 1000 brutos de ontem: 120 de taxa.
+        perform(post("/api/faturamento/repasses-ifood"), gestor, Map.of("inicio", ontem, "fim", ontem, "valorRecebido", 880))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.taxa").value(120.0));
+
+        mvc.perform(get("/api/financeiro/dashboard").param("inicio", velho).param("fim", hoje.toString())
+                        .header("Authorization", "Bearer " + dono))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.faturamento").value(1600.0))
+                .andExpect(jsonPath("$.receitas").value(1600.0))
+                .andExpect(jsonPath("$.taxasIfood").value(120.0))
+                .andExpect(jsonPath("$.despesasTotais").value(120.0))
+                .andExpect(jsonPath("$.diasSemFaturamento.length()").value(1));
+
+        mvc.perform(get("/api/financeiro/resumo-gestor").header("Authorization", "Bearer " + gestor))
+                .andExpect(jsonPath("$.faturamentoOntemLancado").value(true));
+    }
+
     // ---------- helpers ----------
 
     private String login(String email, String senha) throws Exception {

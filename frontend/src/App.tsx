@@ -9,6 +9,7 @@ import { MeusValesPage } from '@/pages/motoboy/MeusValesPage'
 import { InicioGestorPage } from '@/pages/gestor/InicioGestorPage'
 import { JornadasPage } from '@/pages/gestor/JornadasPage'
 import { FolhaPage } from '@/pages/gestor/FolhaPage'
+import { FaturamentoPage } from '@/pages/gestor/FaturamentoPage'
 import { ValesPage } from '@/pages/gestor/ValesPage'
 import { EstoquePage } from '@/pages/gestor/EstoquePage'
 import { ContagemPage } from '@/pages/gestor/ContagemPage'
@@ -64,6 +65,7 @@ export function App() {
         <Route path="motoboy/vales" element={<Somente visoes={['MOTOBOY']}><MeusValesPage /></Somente>} />
 
         <Route path="gestor/jornadas" element={<Somente visoes={gestor}><JornadasPage /></Somente>} />
+        <Route path="gestor/faturamento" element={<Somente visoes={['GESTOR', 'DONO']}><FaturamentoPage /></Somente>} />
         <Route path="gestor/folha" element={<Somente visoes={gestor}><FolhaPage /></Somente>} />
         <Route path="gestor/vales" element={<Somente visoes={gestor}><ValesPage /></Somente>} />
         <Route path="gestor/estoque" element={<Somente visoes={gestor}><EstoquePage /></Somente>} />

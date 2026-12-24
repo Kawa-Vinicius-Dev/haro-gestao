@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { AlertTriangle, Bike, Boxes, Check, ChevronRight, ClipboardList, Plus, ShoppingCart, Wallet, X } from 'lucide-react'
+import { AlertTriangle, Bike, Boxes, Check, ChevronRight, ClipboardList, Plus, Receipt, ShoppingCart, Wallet, X } from 'lucide-react'
 import { api } from '@/api/client'
 import { useDecisao, usePodeAlterarVales } from '@/api/hooks'
 import type { Jornada, ResumoGestor, Vale } from '@/api/types'
@@ -30,6 +30,24 @@ export function InicioGestorPage() {
       <PageHeader title={`${saudacao()}, ${usuario?.nome.split(' ')[0]}`}
         subtitle={r ? `Semana de pagamento ${formatData(r.inicioSemana)} a ${formatData(r.fimSemana)}` : ' '} />
 
+      {r && !r.faturamentoOntemLancado && (
+        <Link to="/gestor/faturamento" className="mb-3 flex items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100">
+          <AlertTriangle className="size-5 shrink-0" />
+          <span className="flex-1"><b>Faltou o faturamento de ontem.</b> Dá para lançar até o fim de hoje.</span>
+          <ChevronRight className="size-4" />
+        </Link>
+      )}
+      {r && (
+        <Link to="/gestor/faturamento" className="mb-3 flex items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-stone-200/80 transition hover:ring-stone-300">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><Receipt className="size-5" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm text-stone-500">Faturamento de hoje</span>
+            <span className="block font-semibold">{r.faturamentoHoje != null ? formatBRL(r.faturamentoHoje) : 'Ainda não lançado'}</span>
+          </span>
+          <span className="text-right text-xs text-stone-500">no mês<br /><b className="text-sm text-stone-900 tabular-nums">{formatBRL(r.faturamentoMes)}</b></span>
+          <ChevronRight className="size-4 text-stone-400" />
+        </Link>
+      )}
       {resumo.isPending ? <StatsSkeleton /> : resumo.error ? <ErrorBox error={resumo.error} onRetry={() => resumo.refetch()} /> : r && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Motoboys hoje" value={formatBRL(r.custoMotoboysHoje)} icon={<Bike className="size-4" />} />

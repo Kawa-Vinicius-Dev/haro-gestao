@@ -207,6 +207,11 @@ export interface DashboardFinanceiro {
   receitasPorCategoria: CategoriaValor[]
   porDia: { data: string; receitas: number; despesas: number }[]
   periodoAnterior: { inicio: string; fim: string; receitas: number; despesas: number; saldo: number }
+  /** Parte de `receitas` que veio do faturamento diário do gerente. */
+  faturamento: number
+  taxasIfood: number
+  ifoodAReceber: number
+  diasSemFaturamento: string[]
 }
 
 export interface ResumoGestor {
@@ -219,6 +224,56 @@ export interface ResumoGestor {
   jornadasPendentes: number
   valesPendentes: number
   itensAbaixoDoMinimo: number
+  faturamentoHoje: number | null
+  faturamentoOntemLancado: boolean
+  faturamentoMes: number
+}
+
+/** Canais do faturamento; a ordem aqui é a ordem dos campos no formulário. */
+export const CANAIS = [
+  { canal: 'IFOOD', rotulo: 'iFood', dica: 'Valor bruto das vendas no iFood' },
+  { canal: 'OUTROS', rotulo: 'Balcão e delivery próprio', dica: 'Dinheiro, Pix e cartão fora do iFood' },
+] as const
+export type CanalVenda = (typeof CANAIS)[number]['canal']
+
+export interface FaturamentoDia {
+  id: number
+  data: string
+  canais: Partial<Record<CanalVenda, number>>
+  total: number
+  observacao: string | null
+  lancadoPor: string
+  lancadoEm: string
+  atualizadoPor: string | null
+  atualizadoEm: string | null
+  editavel: boolean
+}
+
+export interface FaturamentoPeriodo {
+  inicio: string
+  fim: string
+  dias: FaturamentoDia[]
+  totalPorCanal: Record<CanalVenda, number>
+  total: number
+  diasSemLancamento: string[]
+}
+
+export interface RepasseIfood {
+  id: number
+  inicio: string
+  fim: string
+  brutoIfood: number
+  valorRecebido: number
+  taxa: number
+  percentualTaxa: number | null
+  dataRecebimento: string
+  observacao: string | null
+  diasSemFaturamento: number
+  lancadoPor: string
+  lancadoEm: string
+  atualizadoPor: string | null
+  atualizadoEm: string | null
+  editavel: boolean
 }
 
 export interface Empresa {

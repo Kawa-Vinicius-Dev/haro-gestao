@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowDownRight, ArrowUpRight, Bike, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Bike, Receipt, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { api } from '@/api/client'
 import type { DashboardFinanceiro, ResumoGestor } from '@/api/types'
 import { PeriodoPicker, periodoDe } from '@/components/PeriodoPicker'
 import { Link } from 'react-router'
 import { Card, CardHeader, EmptyState, ErrorBox, PageHeader, Stat, StatsSkeleton, cx } from '@/components/ui'
-import { formatBRL, formatData, formatDataCurta, variacaoPercentual } from '@/lib/format'
+import { formatBRL, formatData, formatDataCurta, formatDiaSemana, variacaoPercentual } from '@/lib/format'
 
 const COR_RECEITA = '#059669'
 const COR_DESPESA = '#dc2626'
@@ -53,7 +53,7 @@ function Conteudo({ d }: { d: DashboardFinanceiro }) {
   if (vazio) {
     return (
       <EmptyState title="Ainda sem movimento neste período" action={<Link to="/dono/financeiro" className="text-sm font-semibold text-brand-700">Fazer o primeiro lançamento →</Link>}>
-        Lance receitas e despesas e o custo dos motoboys entra sozinho a partir dos turnos aprovados.
+        O faturamento entra quando o gerente lança o fechamento de caixa. Despesas você lança aqui, e o custo dos motoboys entra sozinho pelos turnos aprovados.
       </EmptyState>
     )
   }
@@ -68,8 +68,27 @@ function Conteudo({ d }: { d: DashboardFinanceiro }) {
         <Stat label="Resultado" value={formatBRL(d.saldo)} tone={d.saldo >= 0 ? 'good' : 'bad'} icon={<Wallet className="size-4" />}
           hint={margem != null ? `margem ${margem.toFixed(1).replace('.', ',')}%` : 'sem receitas no período'} />
         <Stat label="Motoboys" value={formatBRL(d.custoMotoboys)} icon={<Bike className="size-4" />}
-          hint={d.despesasTotais > 0 ? `${((d.custoMotoboys / d.despesasTotais) * 100).toFixed(0)}% das despesas` : 'automático pelos turnos'} />
+          hint={d.faturamento > 0 ? `${((d.custoMotoboys / d.faturamento) * 100).toFixed(1).replace('.', ',')}% do faturamento`
+            : d.despesasTotais > 0 ? `${((d.custoMotoboys / d.despesasTotais) * 100).toFixed(0)}% das despesas` : 'automático pelos turnos'} />
       </div>
+
+      <Card>
+        <CardHeader icon={<Receipt className="size-4" />} title="Faturamento da loja" subtitle="lançado pelo gerente no fechamento de caixa"
+          actions={<Link to="/gestor/faturamento" className="text-sm font-semibold text-brand-700 hover:underline">Ver dias →</Link>} />
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+          <div><dt className="text-xs text-stone-500">Bruto no período</dt><dd className="text-lg font-bold tabular-nums">{formatBRL(d.faturamento)}</dd></div>
+          <div><dt className="text-xs text-stone-500">Taxas iFood</dt><dd className="text-lg font-bold text-red-700 tabular-nums">{formatBRL(d.taxasIfood)}</dd></div>
+          <div><dt className="text-xs text-stone-500">iFood a receber</dt><dd className="text-lg font-bold tabular-nums">{formatBRL(d.ifoodAReceber)}</dd><p className="text-[11px] text-stone-500">sem repasse lançado</p></div>
+          <div><dt className="text-xs text-stone-500">Outras receitas</dt><dd className="text-lg font-bold tabular-nums">{formatBRL(d.receitas - d.faturamento)}</dd><p className="text-[11px] text-stone-500">lançadas por você</p></div>
+        </dl>
+        {d.diasSemFaturamento.length > 0 && (
+          <p className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+            <AlertTriangle className="size-4" />
+            {d.diasSemFaturamento.length === 1 ? 'Um dia sem faturamento:' : `${d.diasSemFaturamento.length} dias sem faturamento:`}
+            <span className="font-medium">{d.diasSemFaturamento.slice(0, 6).map((x) => `${formatDiaSemana(x)} ${formatDataCurta(x)}`).join(', ')}{d.diasSemFaturamento.length > 6 ? '…' : ''}</span>
+          </p>
+        )}
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -110,7 +129,7 @@ function Conteudo({ d }: { d: DashboardFinanceiro }) {
       </div>
 
       <p className="text-xs text-stone-500">
-        Comparação com {formatData(d.periodoAnterior.inicio)} a {formatData(d.periodoAnterior.fim)}. O custo com motoboys vem dos turnos aprovados.
+        Comparação com {formatData(d.periodoAnterior.inicio)} a {formatData(d.periodoAnterior.fim)}. O custo com motoboys vem dos turnos aprovados e as taxas do iFood, dos repasses.
       </p>
     </div>
   )

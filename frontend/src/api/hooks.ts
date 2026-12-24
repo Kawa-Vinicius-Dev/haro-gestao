@@ -53,5 +53,5 @@ export function useDecisao(recurso: 'jornadas' | 'vales') {
 }
 
 export function invalidarOperacional(qc: ReturnType<typeof useQueryClient>) {
-  ;['jornadas', 'vales', 'folha', 'resumo-gestor', 'dashboard'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
+  ;['jornadas', 'vales', 'folha', 'resumo-gestor', 'dashboard', 'faturamento', 'repasses'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
 }

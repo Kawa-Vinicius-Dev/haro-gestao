@@ -32,6 +32,7 @@ class FinanceiroServiceTest {
     @Mock EmpresaRepository empresaRepository;
     @Mock UsuarioRepository usuarioRepository;
     @Mock EstoqueService estoqueService;
+    @Mock FaturamentoService faturamentoService;
     @Mock UsuarioAutenticadoProvider autenticado;
 
     FinanceiroService service;
@@ -39,7 +40,7 @@ class FinanceiroServiceTest {
     @BeforeEach
     void setUp() {
         service = new FinanceiroService(lancamentoRepository, jornadaRepository, valeRepository, empresaRepository,
-                usuarioRepository, estoqueService, autenticado, CLOCK);
+                usuarioRepository, estoqueService, faturamentoService, autenticado, CLOCK);
         when(autenticado.atual()).thenReturn(logado(usuario(30L, "Dono", Papel.DONO)));
         when(lancamentoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }

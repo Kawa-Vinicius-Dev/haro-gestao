@@ -13,5 +13,9 @@ public record ResumoGestorResponse(
         BigDecimal valesSemana,
         long jornadasPendentes,
         long valesPendentes,
-        long itensAbaixoDoMinimo) {
+        long itensAbaixoDoMinimo,
+        /** Nulo enquanto o faturamento de hoje não foi lançado. */
+        BigDecimal faturamentoHoje,
+        boolean faturamentoOntemLancado,
+        BigDecimal faturamentoMes) {
 }
