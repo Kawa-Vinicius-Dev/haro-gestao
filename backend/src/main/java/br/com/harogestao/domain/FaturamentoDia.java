@@ -36,6 +36,17 @@ public class FaturamentoDia {
     @MapKeyColumn(name = "canal", length = 20)
     private Map<CanalVenda, VendaCanal> canais = new EnumMap<>(CanalVenda.class);
 
+    /** Sobra (+) ou falta (-) do caixa no fechamento; nulo se não informado. */
+    @Column(name = "diferenca_caixa", precision = 10, scale = 2)
+    private BigDecimal diferencaCaixa;
+
+    /** Entregas por motoboy (id) segundo o cupom, para conferir com os turnos lançados. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "faturamento_entregador", joinColumns = @JoinColumn(name = "faturamento_id"))
+    @MapKeyColumn(name = "motoboy_id")
+    @Column(name = "entregas", nullable = false)
+    private Map<Long, Integer> entregasCupom = new java.util.HashMap<>();
+
     @Column(length = 500)
     private String observacao;
 

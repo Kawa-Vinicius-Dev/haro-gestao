@@ -290,7 +290,7 @@ class FluxoCompletoIT {
         String dono = login("dono-fat-" + sufixo + "@haro.com", "senha123");
         criarUsuario(dono, "Gerente", "ger-fat-" + sufixo + "@haro.com", "GESTOR");
         String gestor = login("ger-fat-" + sufixo + "@haro.com", "senha123");
-        criarUsuario(gestor, "Moto", "moto-fat-" + sufixo + "@haro.com", "MOTOBOY");
+        long motoId = criarUsuario(gestor, "Moto", "moto-fat-" + sufixo + "@haro.com", "MOTOBOY");
         String motoboy = login("moto-fat-" + sufixo + "@haro.com", "senha123");
 
         java.time.LocalDate hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
@@ -300,8 +300,13 @@ class FluxoCompletoIT {
         perform(post("/api/faturamento"), motoboy, Map.of("canais", Map.of("IFOOD", Map.of("valor", 1)))).andExpect(status().isForbidden());
 
         perform(post("/api/faturamento"), gestor, Map.of("data", ontem, "canais", Map.of(
-                "IFOOD", Map.of("valor", 900, "pedidos", 20), "FOOD_99", Map.of("valor", 100), "TELEFONE", Map.of("valor", 500))))
+                "IFOOD", Map.of("valor", 900, "pedidos", 20), "FOOD_99", Map.of("valor", 100), "TELEFONE", Map.of("valor", 500)),
+                "diferencaCaixa", -1.5, "entregadores", java.util.List.of(Map.of("motoboyId", motoId, "entregas", 12))))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.diferencaCaixa").value(-1.5))
+                // O motoboy não lançou turno ontem: as 12 entregas do cupom aparecem como divergência.
+                .andExpect(jsonPath("$.divergencias").value(1))
+                .andExpect(jsonPath("$.conferencia[0].entregasLancadas").doesNotExist())
                 .andExpect(jsonPath("$.total").value(1500))
                 .andExpect(jsonPath("$.pedidos").value(20));
         perform(post("/api/faturamento"), gestor, Map.of("data", ontem, "canais", Map.of("IFOOD", Map.of("valor", 1))))

@@ -3,12 +3,22 @@ CREATE TABLE faturamento_dia (
     id                 BIGSERIAL PRIMARY KEY,
     empresa_id         BIGINT        NOT NULL REFERENCES empresa (id),
     data               DATE          NOT NULL,
+    -- Sobra (+) ou falta (-) do caixa na conferência do fechamento. Nulo: não informado.
+    diferenca_caixa    NUMERIC(10, 2),
     observacao         VARCHAR(500),
     lancado_por_id     BIGINT        NOT NULL REFERENCES usuario (id),
     lancado_em         TIMESTAMP     NOT NULL,
     atualizado_por_id  BIGINT REFERENCES usuario (id),
     atualizado_em      TIMESTAMP,
     CONSTRAINT uk_faturamento_empresa_data UNIQUE (empresa_id, data)
+);
+
+-- Entregas por motoboy segundo o cupom ("Entregadores"), para conferir com as lançadas nos turnos.
+CREATE TABLE faturamento_entregador (
+    faturamento_id  BIGINT   NOT NULL REFERENCES faturamento_dia (id) ON DELETE CASCADE,
+    motoboy_id      BIGINT   NOT NULL REFERENCES usuario (id),
+    entregas        INTEGER  NOT NULL,
+    PRIMARY KEY (faturamento_id, motoboy_id)
 );
 
 -- Valor bruto e pedidos por canal de venda, como no cupom de fechamento (IFOOD, FOOD_99, TELEFONE...).

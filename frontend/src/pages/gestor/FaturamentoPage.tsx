@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ChevronLeft, ChevronRight, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
+import { AlertTriangle, Bike, ChevronLeft, ChevronRight, Pencil, Plus, Receipt, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
-import { invalidarOperacional } from '@/api/hooks'
-import { CANAIS, PLATAFORMAS, rotuloCanal, type CanalVenda, type FaturamentoDia, type FaturamentoPeriodo, type Plataforma, type Repasse } from '@/api/types'
+import { invalidarOperacional, useMotoboys } from '@/api/hooks'
+import { CANAIS, PLATAFORMAS, rotuloCanal, type CanalVenda, type FaturamentoDia, type FaturamentoPeriodo, type Jornada, type Plataforma, type Repasse } from '@/api/types'
 import { useAuth } from '@/auth/AuthContext'
 import { useConfirm } from '@/components/confirm'
 import { MoneyInput } from '@/components/inputs'
 import { useToast } from '@/components/toast'
-import { Button, Card, EmptyState, ErrorBox, Field, IconButton, Input, ListSkeleton, PageHeader, Segmented, Sheet, Stat, Textarea } from '@/components/ui'
+import { Button, Card, cx, EmptyState, ErrorBox, Field, IconButton, Input, ListSkeleton, PageHeader, Segmented, Sheet, Stat, Textarea } from '@/components/ui'
 import { addDays, formatBRL, formatDataCurta, formatDataHora, formatDiaSemana, hojeISO } from '@/lib/format'
 
 type Aba = 'dias' | 'repasses'
@@ -49,6 +49,12 @@ export function FaturamentoPage() {
       {aba === 'dias' ? <Dias inicio={mes.inicio} fim={mes.fim} mesAtual={mesAtual} ehDono={ehDono} novoDia={novoDia} onFecharNovoDia={() => setNovoDia(false)} /> : <Repasses inicio={mes.inicio} fim={mes.fim} />}
     </div>
   )
+}
+
+/** "sobra R$ 0,22", "falta R$ 1,50" ou "bateu". */
+function rotuloDiferenca(v: number) {
+  if (v === 0) return 'bateu'
+  return `${v > 0 ? 'sobra' : 'falta'} ${formatBRL(Math.abs(v))}`
 }
 
 // ---------- dias ----------
@@ -94,12 +100,18 @@ function Dias({ inicio, fim, mesAtual, ehDono, novoDia, onFecharNovoDia }: { ini
               hint={q.data.totalPedidos != null ? `${q.data.totalPedidos} pedidos informados` : undefined} />
             {CANAIS.map((c) => <Stat key={c.canal} label={c.rotulo} value={formatBRL(q.data.totalPorCanal[c.canal] ?? 0)} />)}
           </div>
+          {q.data.dias.length > 0 && (
+            <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-600">
+              <span>Caixa no mês: <b className={cx('tabular-nums', q.data.diferencaCaixa < 0 ? 'text-red-700' : q.data.diferencaCaixa > 0 ? 'text-emerald-700' : 'text-stone-900')}>{rotuloDiferenca(q.data.diferencaCaixa)}</b></span>
+              {q.data.diasComDivergencia > 0 && <span className="font-medium text-amber-800">{q.data.diasComDivergencia} {q.data.diasComDivergencia === 1 ? 'dia' : 'dias'} com entregas que não batem com os turnos</span>}
+            </p>
+          )}
           {q.data.dias.length === 0 ? (
             <EmptyState icon={<Receipt className="size-6" />} title="Nenhum faturamento neste mês">Cada fechamento de caixa vira uma linha aqui.</EmptyState>
           ) : (
             <Card padded={false} className="divide-y divide-stone-100">
               {q.data.dias.map((d) => (
-                <div key={d.id} className="flex items-center gap-3 px-4 py-3">
+                <div key={d.id} className="flex items-start gap-3 px-4 py-3">
                   <div className="w-11 shrink-0 text-center">
                     <p className="text-[11px] font-medium text-stone-500 uppercase">{formatDiaSemana(d.data)}</p>
                     <p className="text-sm font-bold">{formatDataCurta(d.data)}</p>
@@ -115,6 +127,15 @@ function Dias({ inicio, fim, mesAtual, ehDono, novoDia, onFecharNovoDia }: { ini
                       {d.atualizadoPor ? `Corrigido por ${d.atualizadoPor} em ${formatDataHora(d.atualizadoEm!)}` : `Lançado por ${d.lancadoPor}`}
                       {d.observacao ? ` · ${d.observacao}` : ''}
                     </p>
+                    {(d.diferencaCaixa != null && d.diferencaCaixa !== 0) && (
+                      <p className={cx('mt-0.5 text-xs font-medium', d.diferencaCaixa < 0 ? 'text-red-700' : 'text-emerald-700')}>Caixa: {rotuloDiferenca(d.diferencaCaixa)}</p>
+                    )}
+                    {d.conferencia.filter((c) => c.diferenca !== 0).map((c) => (
+                      <p key={c.motoboyId} className="mt-0.5 flex items-start gap-1 text-xs font-medium text-amber-800">
+                        <AlertTriangle className="mt-px size-3.5 shrink-0" />
+                        {c.nome}: {c.entregasCupom} no cupom, {c.entregasLancadas == null ? 'sem turno lançado' : `${c.entregasLancadas} no turno`}
+                      </p>
+                    ))}
                   </div>
                   <p className="font-semibold tabular-nums">{formatBRL(d.total)}</p>
                   {d.editavel && <IconButton label={`Editar ${formatDataCurta(d.data)}`} onClick={() => setForm({ data: d.data, dia: d })}><Pencil className="size-4" /></IconButton>}
@@ -141,6 +162,20 @@ function FaturamentoForm({ data: dataInicial, dia, minData, onClose }: { data: s
       return [c.canal, { valor: v?.valor ?? null, pedidos: v?.pedidos != null ? String(v.pedidos) : '' }]
     })) as Record<CanalVenda, { valor: number | null; pedidos: string }>)
   const [obs, setObs] = useState(dia?.observacao ?? '')
+  const [caixa, setCaixa] = useState<'bateu' | 'sobra' | 'falta'>(() =>
+    !dia?.diferencaCaixa ? 'bateu' : dia.diferencaCaixa > 0 ? 'sobra' : 'falta')
+  const [valorCaixa, setValorCaixa] = useState<number | null>(dia?.diferencaCaixa ? Math.abs(dia.diferencaCaixa) : null)
+  const [entregas, setEntregas] = useState<Record<number, string>>(() =>
+    Object.fromEntries((dia?.conferencia ?? []).map((c) => [c.motoboyId, String(c.entregasCupom)])))
+  const motoboys = useMotoboys()
+  const turnos = useQuery({ queryKey: ['jornadas', data, data], queryFn: () => api.get<Jornada[]>('/jornadas', { inicio: data, fim: data }), enabled: !!data })
+  /** Motoboys ativos mais quem já estava no cupom deste dia (pode ter sido desativado depois). */
+  const entregadores = [
+    ...(motoboys.data ?? []).map((m) => ({ id: m.id, nome: m.nome })),
+    ...(dia?.conferencia ?? []).filter((c) => !motoboys.data?.some((m) => m.id === c.motoboyId)).map((c) => ({ id: c.motoboyId, nome: c.nome })),
+  ]
+  const lancadas = (id: number) => turnos.data?.filter((j) => j.motoboyId === id && j.status !== 'REJEITADO')
+    .reduce<number | null>((s, j) => (s ?? 0) + j.quantidadeEntregas, null) ?? null
   const total = CANAIS.reduce((s, c) => s + (valores[c.canal].valor ?? 0), 0)
   const preenchido = CANAIS.some((c) => valores[c.canal].valor != null)
   const mudar = (canal: CanalVenda, parcial: Partial<{ valor: number | null; pedidos: string }>) =>
@@ -153,7 +188,9 @@ function FaturamentoForm({ data: dataInicial, dia, minData, onClose }: { data: s
         valor: valores[c.canal].valor ?? 0,
         pedidos: valores[c.canal].pedidos === '' ? null : Number(valores[c.canal].pedidos),
       }]))
-      const body = { data, canais, observacao: obs.trim() || null }
+      const diferencaCaixa = caixa === 'bateu' ? 0 : (caixa === 'falta' ? -1 : 1) * (valorCaixa ?? 0)
+      const entregadoresBody = Object.entries(entregas).filter(([, v]) => v !== '').map(([id, v]) => ({ motoboyId: Number(id), entregas: Number(v) }))
+      const body = { data, canais, diferencaCaixa, entregadores: entregadoresBody, observacao: obs.trim() || null }
       return dia ? api.put<FaturamentoDia>(`/faturamento/${dia.id}`, body) : api.post<FaturamentoDia>('/faturamento', body)
     },
     onSuccess: () => { toast.ok('Faturamento salvo'); invalidarOperacional(qc); onClose() },
@@ -173,7 +210,7 @@ function FaturamentoForm({ data: dataInicial, dia, minData, onClose }: { data: s
       description="Copie do cupom de fechamento, em Canais de venda: valor bruto e pedidos. As taxas das plataformas saem do repasse."
       footer={<>
         {dia && <Button variant="secondary" icon={<Trash2 className="size-4 text-red-600" />} loading={excluir.isPending} onClick={remover}>Excluir</Button>}
-        <Button className="flex-1" size="lg" loading={salvar.isPending} disabled={!preenchido || !data} onClick={() => salvar.mutate()}>Salvar {formatBRL(total)}</Button>
+        <Button className="flex-1" size="lg" loading={salvar.isPending} disabled={!preenchido || !data || (caixa !== 'bateu' && !valorCaixa)} onClick={() => salvar.mutate()}>Salvar {formatBRL(total)}</Button>
       </>}>
       <div className="flex flex-col gap-4">
         <Field label="Dia" required hint={minData ? 'O gerente lança hoje ou ontem. Dias anteriores, só o dono.' : undefined}>
@@ -194,6 +231,41 @@ function FaturamentoForm({ data: dataInicial, dia, minData, onClose }: { data: s
           <span className="text-stone-600">Total do dia</span>
           <span className="text-lg font-bold tabular-nums">{formatBRL(total)}</span>
         </div>
+        <Field label="Conferência do caixa" hint="Coluna Dife. do cupom: o caixa bateu, sobrou ou faltou?">
+          <Segmented full value={caixa} onChange={setCaixa}
+            options={[{ value: 'bateu', label: 'Bateu' }, { value: 'sobra', label: 'Sobrou' }, { value: 'falta', label: 'Faltou' }]} />
+        </Field>
+        {caixa !== 'bateu' && (
+          <Field label={caixa === 'sobra' ? 'Valor que sobrou' : 'Valor que faltou'} required>
+            <MoneyInput value={valorCaixa} onChange={setValorCaixa} />
+          </Field>
+        )}
+        {entregadores.length > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-medium text-stone-700">
+              <span className="flex items-center gap-1.5"><Bike className="size-4" /> Entregas por motoboy</span>
+              <span className="mt-0.5 block text-xs font-normal text-stone-500">Opcional. Copie de Entregadores no cupom para conferir com os turnos.</span>
+            </legend>
+            {entregadores.map((m) => {
+              const noTurno = lancadas(m.id)
+              const digitado = entregas[m.id] ?? ''
+              const diferenca = digitado === '' ? null : Number(digitado) - (noTurno ?? 0)
+              return (
+                <div key={m.id} className="flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{m.nome}</p>
+                    <p className={cx('text-xs', diferenca ? 'font-medium text-amber-800' : 'text-stone-500')}>
+                      {noTurno == null ? 'sem turno lançado' : `${noTurno} no turno`}
+                      {diferenca ? ` · diferença ${diferenca > 0 ? '+' : ''}${diferenca}` : diferenca === 0 ? ' · confere' : ''}
+                    </p>
+                  </div>
+                  <div className="w-24 shrink-0"><Input className="text-right tabular-nums" inputMode="numeric" autoComplete="off" placeholder="—" aria-label={`Entregas de ${m.nome} no cupom`} value={digitado}
+                    onChange={(e) => setEntregas((s) => ({ ...s, [m.id]: e.target.value.replace(/\D/g, '').slice(0, 4) }))} /></div>
+                </div>
+              )
+            })}
+          </fieldset>
+        )}
         <Field label="Observação"><Textarea value={obs} onChange={(e) => setObs(e.target.value)} maxLength={500} placeholder="Ex.: loja fechou mais cedo, sangria de R$ 200" /></Field>
         <ErrorBox error={salvar.error} />
       </div>

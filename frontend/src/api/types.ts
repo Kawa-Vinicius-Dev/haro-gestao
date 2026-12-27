@@ -248,12 +248,25 @@ export interface VendaCanal {
   pedidos: number | null
 }
 
+/** Entregas do cupom x entregas lançadas no turno; `entregasLancadas` nulo = sem turno no dia. */
+export interface ConferenciaEntregas {
+  motoboyId: number
+  nome: string
+  entregasCupom: number
+  entregasLancadas: number | null
+  diferenca: number
+}
+
 export interface FaturamentoDia {
   id: number
   data: string
   canais: Partial<Record<CanalVenda, VendaCanal>>
   total: number
   pedidos: number | null
+  /** Sobra (+) ou falta (-) do caixa. */
+  diferencaCaixa: number | null
+  conferencia: ConferenciaEntregas[]
+  divergencias: number
   observacao: string | null
   lancadoPor: string
   lancadoEm: string
@@ -269,6 +282,8 @@ export interface FaturamentoPeriodo {
   totalPorCanal: Record<CanalVenda, number>
   total: number
   totalPedidos: number | null
+  diferencaCaixa: number
+  diasComDivergencia: number
   diasSemLancamento: string[]
 }
 

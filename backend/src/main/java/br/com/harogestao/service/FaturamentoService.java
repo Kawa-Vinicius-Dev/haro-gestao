@@ -2,9 +2,14 @@ package br.com.harogestao.service;
 
 import br.com.harogestao.domain.CanalVenda;
 import br.com.harogestao.domain.FaturamentoDia;
+import br.com.harogestao.domain.Jornada;
+import br.com.harogestao.domain.StatusAprovacao;
+import br.com.harogestao.domain.Usuario;
 import br.com.harogestao.domain.Papel;
 import br.com.harogestao.domain.RepassePlataforma;
 import br.com.harogestao.domain.VendaCanal;
+import br.com.harogestao.dto.faturamento.ConferenciaEntregas;
+import br.com.harogestao.dto.faturamento.EntregasCupomDto;
 import br.com.harogestao.dto.faturamento.FaturamentoPeriodoResponse;
 import br.com.harogestao.dto.faturamento.FaturamentoRequest;
 import br.com.harogestao.dto.faturamento.FaturamentoResponse;
@@ -15,6 +20,7 @@ import br.com.harogestao.exception.ConflictException;
 import br.com.harogestao.exception.ResourceNotFoundException;
 import br.com.harogestao.repository.EmpresaRepository;
 import br.com.harogestao.repository.FaturamentoDiaRepository;
+import br.com.harogestao.repository.JornadaRepository;
 import br.com.harogestao.repository.RepassePlataformaRepository;
 import br.com.harogestao.repository.UsuarioRepository;
 import br.com.harogestao.security.UsuarioAutenticado;
@@ -46,7 +52,8 @@ import java.util.stream.Collectors;
  * (iFood, 99 Food).
  * <p>
  * Regras: o gerente lança e corrige o dia até o fim do dia seguinte; depois disso só o dono altera,
- * e toda alteração guarda quem mudou e quando. A taxa de cada plataforma é calculada: bruto do canal no
+ * e toda alteração guarda quem mudou e quando. O dia também guarda a diferença de caixa (sobra ou falta)
+ * e as entregas por motoboy do cupom, conferidas com as entregas lançadas nos turnos. A taxa de cada plataforma é calculada: bruto do canal no
  * período do repasse menos o valor que caiu na conta.
  */
 @Slf4j
@@ -58,6 +65,7 @@ public class FaturamentoService {
 
     private final FaturamentoDiaRepository faturamentoRepository;
     private final RepassePlataformaRepository repasseRepository;
+    private final JornadaRepository jornadaRepository;
     private final EmpresaRepository empresaRepository;
     private final UsuarioRepository usuarioRepository;
     private final UsuarioAutenticadoProvider autenticado;
@@ -78,11 +86,17 @@ public class FaturamentoService {
         }
         Integer pedidos = dias.stream().map(FaturamentoDia::pedidos).filter(java.util.Objects::nonNull)
                 .reduce(Integer::sum).orElse(null);
-        return new FaturamentoPeriodoResponse(inicio, fim,
-                dias.stream().map(d -> FaturamentoResponse.from(d, podeAlterarDia(d.getData(), atual))).toList(),
+        BigDecimal diferencaCaixa = dias.stream().map(FaturamentoDia::getDiferencaCaixa).filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Conferidor conferidor = conferidor(empresaId, inicio, fim, dias);
+        List<FaturamentoResponse> respostas = dias.stream()
+                .map(d -> FaturamentoResponse.from(d, podeAlterarDia(d.getData(), atual), conferidor.conferir(d))).toList();
+        return new FaturamentoPeriodoResponse(inicio, fim, respostas,
                 porCanal,
                 porCanal.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add),
                 pedidos,
+                diferencaCaixa,
+                respostas.stream().filter(d -> d.divergencias() > 0).count(),
                 diasSemLancamento(empresaId, inicio, fim, dias));
     }
 
@@ -100,9 +114,9 @@ public class FaturamentoService {
         f.setData(data);
         f.setLancadoPor(usuarioRepository.getReferenceById(atual.id()));
         f.setLancadoEm(LocalDateTime.now(clock));
-        preencher(f, request);
+        preencher(f, request, empresaId);
         FaturamentoDia salvo = faturamentoRepository.save(f);
-        return FaturamentoResponse.from(faturamentoRepository.buscar(salvo.getId(), empresaId).orElse(salvo), true);
+        return responder(empresaId, faturamentoRepository.buscar(salvo.getId(), empresaId).orElse(salvo));
     }
 
     @Transactional
@@ -113,11 +127,11 @@ public class FaturamentoService {
         if (request.data() != null && !request.data().equals(f.getData())) {
             throw new BusinessRuleException("A data do faturamento não muda. Exclua e lance no dia certo.");
         }
-        preencher(f, request);
+        preencher(f, request, atual.empresaIdObrigatoria());
         f.setAtualizadoPor(usuarioRepository.getReferenceById(atual.id()));
         f.setAtualizadoEm(LocalDateTime.now(clock));
         log.info("Faturamento de {} (empresa {}) alterado pelo usuário {}", f.getData(), f.getEmpresa().getId(), atual.id());
-        return FaturamentoResponse.from(f, true);
+        return responder(atual.empresaIdObrigatoria(), f);
     }
 
     @Transactional
@@ -367,13 +381,72 @@ public class FaturamentoService {
         return !data.isBefore(r.getInicio()) && !data.isAfter(r.getFim());
     }
 
-    private static void preencher(FaturamentoDia f, FaturamentoRequest request) {
+    private void preencher(FaturamentoDia f, FaturamentoRequest request, Long empresaId) {
         Map<CanalVenda, VendaCanal> canais = new EnumMap<>(CanalVenda.class);
         request.canais().forEach((canal, venda) ->
                 canais.put(canal, new VendaCanal(venda.valor().setScale(2, RoundingMode.HALF_UP), venda.pedidos())));
         f.getCanais().clear();
         f.getCanais().putAll(canais);
         f.setObservacao(limpar(request.observacao()));
+        f.setDiferencaCaixa(request.diferencaCaixa() == null ? null : request.diferencaCaixa().setScale(2, RoundingMode.HALF_UP));
+
+        Map<Long, Integer> entregas = new HashMap<>();
+        for (EntregasCupomDto e : request.entregadores() == null ? List.<EntregasCupomDto>of() : request.entregadores()) {
+            if (entregas.put(e.motoboyId(), e.entregas()) != null) {
+                throw new BusinessRuleException("Motoboy repetido nas entregas do cupom");
+            }
+            Usuario motoboy = usuarioRepository.findByIdAndEmpresaId(e.motoboyId(), empresaId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Motoboy", e.motoboyId()));
+            if (motoboy.getPapel() != Papel.MOTOBOY) {
+                throw new BusinessRuleException(motoboy.getNome() + " não é motoboy");
+            }
+        }
+        f.getEntregasCupom().clear();
+        f.getEntregasCupom().putAll(entregas);
+    }
+
+    // ---------- conferência de entregas (cupom x turnos) ----------
+
+    /** Entregas lançadas nos turnos (sem os rejeitados), por dia e motoboy, e os nomes para a resposta. */
+    private record Conferidor(Map<LocalDate, Map<Long, Integer>> lancadas, Map<Long, String> nomes) {
+
+        List<ConferenciaEntregas> conferir(FaturamentoDia f) {
+            Map<Long, Integer> doDia = lancadas.getOrDefault(f.getData(), Map.of());
+            return f.getEntregasCupom().entrySet().stream()
+                    .map(e -> {
+                        Integer lancadasMotoboy = doDia.get(e.getKey());
+                        int diferenca = e.getValue() - (lancadasMotoboy == null ? 0 : lancadasMotoboy);
+                        return new ConferenciaEntregas(e.getKey(), nomes.getOrDefault(e.getKey(), "Motoboy " + e.getKey()),
+                                e.getValue(), lancadasMotoboy, diferenca);
+                    })
+                    .sorted(Comparator.comparing(ConferenciaEntregas::nome))
+                    .toList();
+        }
+    }
+
+    private Conferidor conferidor(Long empresaId, LocalDate inicio, LocalDate fim, List<FaturamentoDia> dias) {
+        Map<LocalDate, Map<Long, Integer>> lancadas = new HashMap<>();
+        Map<Long, String> nomes = new HashMap<>();
+        if (dias.stream().allMatch(d -> d.getEntregasCupom().isEmpty())) {
+            return new Conferidor(lancadas, nomes);
+        }
+        for (Jornada j : jornadaRepository.buscarPorPeriodo(empresaId, inicio, fim)) {
+            if (j.getStatus() != StatusAprovacao.REJEITADO) {
+                lancadas.computeIfAbsent(j.getData(), k -> new HashMap<>())
+                        .merge(j.getMotoboy().getId(), j.getQuantidadeEntregas(), Integer::sum);
+            }
+            nomes.put(j.getMotoboy().getId(), j.getMotoboy().getNome());
+        }
+        Set<Long> semNome = dias.stream().flatMap(d -> d.getEntregasCupom().keySet().stream())
+                .filter(id -> !nomes.containsKey(id)).collect(Collectors.toSet());
+        if (!semNome.isEmpty()) {
+            usuarioRepository.findAllById(semNome).forEach(u -> nomes.put(u.getId(), u.getNome()));
+        }
+        return new Conferidor(lancadas, nomes);
+    }
+
+    private FaturamentoResponse responder(Long empresaId, FaturamentoDia f) {
+        return FaturamentoResponse.from(f, true, conferidor(empresaId, f.getData(), f.getData(), List.of(f)).conferir(f));
     }
 
     private void preencher(RepassePlataforma r, RepasseRequest request) {

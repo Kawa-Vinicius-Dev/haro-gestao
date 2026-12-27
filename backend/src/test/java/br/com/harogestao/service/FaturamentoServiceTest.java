@@ -6,6 +6,9 @@ import br.com.harogestao.domain.Papel;
 import br.com.harogestao.domain.RepassePlataforma;
 import br.com.harogestao.domain.VendaCanal;
 import br.com.harogestao.dto.faturamento.VendaCanalDto;
+import br.com.harogestao.dto.faturamento.EntregasCupomDto;
+import br.com.harogestao.domain.StatusAprovacao;
+import br.com.harogestao.domain.TipoTurno;
 import br.com.harogestao.domain.Usuario;
 import br.com.harogestao.dto.faturamento.FaturamentoRequest;
 import br.com.harogestao.dto.faturamento.RepasseRequest;
@@ -14,6 +17,7 @@ import br.com.harogestao.exception.BusinessRuleException;
 import br.com.harogestao.exception.ConflictException;
 import br.com.harogestao.repository.EmpresaRepository;
 import br.com.harogestao.repository.FaturamentoDiaRepository;
+import br.com.harogestao.repository.JornadaRepository;
 import br.com.harogestao.repository.RepassePlataformaRepository;
 import br.com.harogestao.repository.UsuarioRepository;
 import br.com.harogestao.security.UsuarioAutenticadoProvider;
@@ -46,6 +50,7 @@ class FaturamentoServiceTest {
 
     @Mock FaturamentoDiaRepository faturamentoRepository;
     @Mock RepassePlataformaRepository repasseRepository;
+    @Mock JornadaRepository jornadaRepository;
     @Mock EmpresaRepository empresaRepository;
     @Mock UsuarioRepository usuarioRepository;
     @Mock UsuarioAutenticadoProvider autenticado;
@@ -56,7 +61,7 @@ class FaturamentoServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new FaturamentoService(faturamentoRepository, repasseRepository, empresaRepository,
+        service = new FaturamentoService(faturamentoRepository, repasseRepository, jornadaRepository, empresaRepository,
                 usuarioRepository, autenticado, CLOCK);
         when(usuarioRepository.getReferenceById(anyLong())).thenAnswer(inv ->
                 inv.getArgument(0).equals(gestor.getId()) ? gestor : dono);
@@ -66,7 +71,7 @@ class FaturamentoServiceTest {
 
     private static FaturamentoRequest req(LocalDate data, String ifood, String outros) {
         return new FaturamentoRequest(data, Map.of(CanalVenda.IFOOD, new VendaCanalDto(new BigDecimal(ifood), 10),
-                CanalVenda.TELEFONE, new VendaCanalDto(new BigDecimal(outros), null)), null);
+                CanalVenda.TELEFONE, new VendaCanalDto(new BigDecimal(outros), null)), null, null, null);
     }
 
     private FaturamentoDia dia(LocalDate data, String ifood, String outros) {
@@ -218,5 +223,34 @@ class FaturamentoServiceTest {
 
         assertThatThrownBy(() -> service.lancarRepasse(new RepasseRequest(CanalVenda.TELEFONE, HOJE.minusDays(2), HOJE.minusDays(1),
                 BigDecimal.TEN, null, null))).isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void conferenciaApontaMotoboyComEntregasDiferentesDoCupom() {
+        Usuario joao = usuario(10L, "Joao", Papel.MOTOBOY);
+        Usuario pedro = usuario(11L, "Pedro", Papel.MOTOBOY);
+        when(autenticado.atual()).thenReturn(logado(gestor));
+        when(usuarioRepository.findByIdAndEmpresaId(10L, EMPRESA_ID)).thenReturn(Optional.of(joao));
+        when(usuarioRepository.findByIdAndEmpresaId(11L, EMPRESA_ID)).thenReturn(Optional.of(pedro));
+        when(faturamentoRepository.buscar(any(), eq(EMPRESA_ID))).thenReturn(Optional.empty());
+        when(jornadaRepository.buscarPorPeriodo(EMPRESA_ID, HOJE, HOJE)).thenReturn(List.of(
+                jornada(1L, joao, HOJE, StatusAprovacao.APROVADO, 20, TipoTurno.NOITE),
+                jornada(2L, pedro, HOJE, StatusAprovacao.PENDENTE, 19, TipoTurno.NOITE)));
+
+        var r = service.lancar(new FaturamentoRequest(null, Map.of(CanalVenda.IFOOD, new VendaCanalDto(BigDecimal.TEN, null)),
+                new BigDecimal("0.22"), List.of(new EntregasCupomDto(10L, 22), new EntregasCupomDto(11L, 19)), null));
+
+        assertThat(r.diferencaCaixa()).isEqualByComparingTo("0.22");
+        assertThat(r.divergencias()).isEqualTo(1);
+        assertThat(r.conferencia()).extracting(c -> c.nome() + ":" + c.diferenca()).containsExactly("Joao:2", "Pedro:0");
+    }
+
+    @Test
+    void naoAceitaMotoboyRepetidoNemQuemNaoEMotoboy() {
+        when(autenticado.atual()).thenReturn(logado(gestor));
+        when(usuarioRepository.findByIdAndEmpresaId(20L, EMPRESA_ID)).thenReturn(Optional.of(gestor));
+
+        assertThatThrownBy(() -> service.lancar(new FaturamentoRequest(null, Map.of(CanalVenda.IFOOD, new VendaCanalDto(BigDecimal.TEN, null)),
+                null, List.of(new EntregasCupomDto(20L, 5)), null))).isInstanceOf(BusinessRuleException.class);
     }
 }
