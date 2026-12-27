@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router'
 import { AuthProvider } from '@/auth/AuthContext'
 import { ToastProvider } from '@/components/toast'
 import { ConfirmProvider } from '@/components/confirm'
+import { deveRecarregar } from '@/lib/recarregar'
 import { App } from './App'
 import './index.css'
 
@@ -20,6 +21,13 @@ const queryClient = new QueryClient({
       },
     },
   },
+})
+
+window.addEventListener('vite:preloadError', (e) => {
+  if (deveRecarregar(sessionStorage)) {
+    e.preventDefault()
+    window.location.reload()
+  }
 })
 
 createRoot(document.getElementById('root')!).render(

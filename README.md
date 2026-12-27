@@ -82,17 +82,9 @@ SUPER_ADMIN_EMAIL=admin@local SUPER_ADMIN_PASSWORD=admin123 \
 
 Testes (H2 em modo PostgreSQL, incluindo um fluxo completo ponta a ponta): `./mvnw verify`.
 
-## Deploy na Oracle Cloud (Always Free)
+## Deploy
 
-1. Crie uma instância **Ampere A1** (ARM) com Ubuntu 24.04. O Always Free permite até 4 OCPUs e 24 GB; 1 OCPU e 6 GB sobram para este sistema.
-2. Na VCN, libere as portas 80 e 443 na Security List. Na VM: `sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT && sudo netfilter-persistent save`.
-3. Aponte um domínio (ou um DuckDNS grátis) para o IP público da VM.
-4. Instale o Docker: `curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker $USER`.
-5. Clone o repositório, entre em `deploy/`, copie `.env.example` para `.env` e preencha.
-6. `docker compose up -d --build`. O Caddy emite o certificado HTTPS sozinho.
-7. Para atualizar: `git pull && docker compose up -d --build api`.
-
-Backups diários do Postgres ficam em `deploy/backups/` (mantém 14). Copie-os para fora da VM de tempos em tempos.
+Passo a passo da VM na Oracle, HTTPS, Vercel, backup e atualização em [`docs/deploy.md`](docs/deploy.md).
 
 ## Front-end
 
