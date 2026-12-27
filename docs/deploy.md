@@ -22,11 +22,8 @@ Let's Encrypt valida o domínio pela porta 80/443.
 
 ## 3. Subir a API
 
-O repositório é privado: gere uma chave na VM (`ssh-keygen -t ed25519`) e cadastre a pública em
-Settings > Deploy keys, só leitura.
-
 ```bash
-git clone git@github.com:Kawa-Vinicius-Dev/haro-gestao.git
+git clone https://github.com/Kawa-Vinicius-Dev/haro-gestao.git
 cd haro-gestao/deploy
 ./preparar-vm.sh                # swap, firewall e Docker; depois saia e entre de novo no SSH
 ./gerar-env.sh api.seudominio.com.br https://SEU-FRONT.vercel.app voce@exemplo.com
@@ -34,7 +31,8 @@ docker compose up -d --build --wait
 curl https://api.seudominio.com.br/actuator/health   # {"status":"UP"}
 ```
 
-O `gerar-env.sh` mostra a senha inicial do super admin. Guarde uma cópia do `.env` fora da VM.
+O `gerar-env.sh` mostra a senha inicial do super admin. Guarde uma cópia do `.env` fora da VM e nunca
+o commite: o repositório é público.
 
 ## 4. Front na Vercel
 
