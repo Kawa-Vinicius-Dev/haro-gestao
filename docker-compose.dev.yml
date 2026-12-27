@@ -1,0 +1,10 @@
+# Postgres local para desenvolvimento: docker compose -f docker-compose.dev.yml up -d
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: haro_gestao
+      POSTGRES_USER: haro
+      POSTGRES_PASSWORD: haro
+    ports:
+      - "5432:5432"
