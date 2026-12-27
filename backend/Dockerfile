@@ -10,8 +10,9 @@ RUN ./mvnw -q -B package -DskipTests
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 # O Apache POI mede o texto com AWT para ajustar a largura das colunas do Excel: precisa de fontes.
+# curl: usado pelo healthcheck do compose.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends curl fontconfig fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system app && useradd --system --gid app app
 COPY --from=build /app/target/*.jar app.jar

@@ -6,7 +6,7 @@ Sistema de gestão para restaurantes delivery: motoboys (turnos, entregas, vales
 |---|---|---|
 | API | Java 21, Spring Boot 3.5, Spring Security (JWT), JPA, Flyway | VM ARM Oracle Cloud (Docker Compose + Caddy) |
 | Banco | PostgreSQL 16 | Mesma VM, com backup diário |
-| Front | React 19 + Vite + TypeScript, Tailwind 4, TanStack Query, Recharts | Vercel |
+| Front | React 19 + Vite + TypeScript, Tailwind 4, TanStack Query, Recharts | Mesma VM, servido pelo Caddy |
 
 ## Papéis
 
@@ -82,17 +82,9 @@ SUPER_ADMIN_EMAIL=admin@local SUPER_ADMIN_PASSWORD=admin123 \
 
 Testes (H2 em modo PostgreSQL, incluindo um fluxo completo ponta a ponta): `./mvnw verify`.
 
-## Deploy na Oracle Cloud (Always Free)
+## Deploy
 
-1. Crie uma instância **Ampere A1** (ARM) com Ubuntu 24.04. O Always Free permite até 4 OCPUs e 24 GB; 1 OCPU e 6 GB sobram para este sistema.
-2. Na VCN, libere as portas 80 e 443 na Security List. Na VM: `sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT && sudo netfilter-persistent save`.
-3. Aponte um domínio (ou um DuckDNS grátis) para o IP público da VM.
-4. Instale o Docker: `curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker $USER`.
-5. Clone o repositório, entre em `deploy/`, copie `.env.example` para `.env` e preencha.
-6. `docker compose up -d --build`. O Caddy emite o certificado HTTPS sozinho.
-7. Para atualizar: `git pull && docker compose up -d --build api`.
-
-Backups diários do Postgres ficam em `deploy/backups/` (mantém 14). Copie-os para fora da VM de tempos em tempos.
+Passo a passo da VM na Oracle, HTTPS, backup e atualização em [`docs/deploy.md`](docs/deploy.md).
 
 ## Front-end
 
@@ -112,7 +104,6 @@ npm run dev        # http://localhost:5173, faz proxy de /api para localhost:808
 npm test && npm run build
 ```
 
-Na Vercel: root directory `frontend`, framework Vite e variável `VITE_API_URL` com a URL da API. O `vercel.json` já redireciona as rotas da SPA.
 
 ## Fora do escopo por enquanto
 

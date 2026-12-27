@@ -1,0 +1,33 @@
+name: Deploy CI
+
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/**", "backend/Dockerfile", "frontend/Dockerfile*", ".github/workflows/deploy-ci.yml"]
+  pull_request:
+    paths: ["deploy/**", "backend/Dockerfile", "frontend/Dockerfile*", ".github/workflows/deploy-ci.yml"]
+
+jobs:
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sobe a stack de produção
+        run: |
+          ./gerar-env.sh app.localhost admin@example.com > /dev/null
+          docker compose up -d --build --wait
+      - name: Front e API respondem por HTTPS
+        run: |
+          curl -fsSk --retry 5 --retry-all-errors --resolve app.localhost:443:127.0.0.1 https://app.localhost/actuator/health
+          curl -fsSk --resolve app.localhost:443:127.0.0.1 https://app.localhost/ | grep -q 'id="root"'
+      - name: Backup e restore
+        run: |
+          docker compose run --rm --no-deps -T backup uma-vez < /dev/null
+          echo RESTAURAR | ./restaurar.sh "$(ls -t backups | head -1)"
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail 100

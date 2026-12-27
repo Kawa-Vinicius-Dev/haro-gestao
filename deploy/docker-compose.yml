@@ -1,19 +1,27 @@
 # Produção na VM ARM da Oracle Cloud (Always Free).
-# Uso: cp .env.example .env && editar && docker compose up -d --build
+# Uso: ./gerar-env.sh ... && docker compose up -d --build --wait (passo a passo em docs/deploy.md)
 name: haro-gestao
+
+# Sem limite, o log do Docker cresce até encher o disco da VM.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?defina no .env}
+      POSTGRES_USER: ${POSTGRES_USER:?defina no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina no .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?defina no .env} -d ${POSTGRES_DB:?defina no .env}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -21,54 +29,62 @@ services:
   api:
     build: ../backend
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
-      DATABASE_USERNAME: ${POSTGRES_USER}
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
-      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL}
-      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD}
-      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
-      JAVA_OPTS: -Xmx768m -XX:+UseG1GC
+      DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:?defina no .env}
+      DATABASE_USERNAME: ${POSTGRES_USER:?defina no .env}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?defina no .env}
+      JWT_SECRET: ${JWT_SECRET:?defina no .env}
+      CORS_ALLOWED_ORIGINS: https://${APP_DOMAIN:?defina no .env}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:?defina no .env}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:?defina no .env}
+      SWAGGER_ENABLED: "false"
+      JAVA_OPTS: -Xmx768m -XX:+UseG1GC -Djava.awt.headless=true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
 
-  caddy:
-    image: caddy:2-alpine
+  # Caddy com o front já compilado dentro da imagem.
+  web:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
     restart: unless-stopped
+    logging: *logging
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "80:80"
       - "443:443"
     environment:
-      API_DOMAIN: ${API_DOMAIN}
+      APP_DOMAIN: ${APP_DOMAIN:?defina no .env}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
 
   backup:
-    image: postgres:16-alpine
+    build: ./backup
     restart: unless-stopped
+    logging: *logging
+    # Espera a API: antes disso o Flyway ainda não criou as tabelas e o primeiro dump sairia vazio.
     depends_on:
-      db:
+      api:
         condition: service_healthy
     environment:
       PGHOST: db
-      PGDATABASE: ${POSTGRES_DB}
-      PGUSER: ${POSTGRES_USER}
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:?defina no .env}
+      PGUSER: ${POSTGRES_USER:?defina no .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?defina no .env}
+      BACKUP_UPLOAD_URL: ${BACKUP_UPLOAD_URL:-}
     volumes:
       - ./backups:/backups
-    # Dump diário, mantendo os últimos 14.
-    entrypoint: >
-      sh -c 'while true; do
-        pg_dump -Fc > /backups/haro-$$(date +%F).dump &&
-        ls -1t /backups/*.dump | tail -n +15 | xargs -r rm -f;
-        sleep 86400; done'
 
 volumes:
   pgdata:
