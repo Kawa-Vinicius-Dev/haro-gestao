@@ -6,7 +6,7 @@ Sistema de gestão para restaurantes delivery: motoboys (turnos, entregas, vales
 |---|---|---|
 | API | Java 21, Spring Boot 3.5, Spring Security (JWT), JPA, Flyway | VM ARM Oracle Cloud (Docker Compose + Caddy) |
 | Banco | PostgreSQL 16 | Mesma VM, com backup diário |
-| Front | React 19 + Vite + TypeScript, Tailwind 4, TanStack Query, Recharts | Vercel |
+| Front | React 19 + Vite + TypeScript, Tailwind 4, TanStack Query, Recharts | Mesma VM, servido pelo Caddy |
 
 ## Papéis
 
@@ -84,7 +84,7 @@ Testes (H2 em modo PostgreSQL, incluindo um fluxo completo ponta a ponta): `./mv
 
 ## Deploy
 
-Passo a passo da VM na Oracle, HTTPS, Vercel, backup e atualização em [`docs/deploy.md`](docs/deploy.md).
+Passo a passo da VM na Oracle, HTTPS, backup e atualização em [`docs/deploy.md`](docs/deploy.md).
 
 ## Front-end
 
@@ -104,7 +104,6 @@ npm run dev        # http://localhost:5173, faz proxy de /api para localhost:808
 npm test && npm run build
 ```
 
-Na Vercel: root directory `frontend`, framework Vite e variável `VITE_API_URL` com a URL da API. O `vercel.json` já redireciona as rotas da SPA.
 
 ## Fora do escopo por enquanto
 

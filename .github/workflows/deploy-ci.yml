@@ -3,9 +3,9 @@ name: Deploy CI
 on:
   push:
     branches: [main]
-    paths: ["deploy/**", "backend/Dockerfile", ".github/workflows/deploy-ci.yml"]
+    paths: ["deploy/**", "backend/Dockerfile", "frontend/Dockerfile*", ".github/workflows/deploy-ci.yml"]
   pull_request:
-    paths: ["deploy/**", "backend/Dockerfile", ".github/workflows/deploy-ci.yml"]
+    paths: ["deploy/**", "backend/Dockerfile", "frontend/Dockerfile*", ".github/workflows/deploy-ci.yml"]
 
 jobs:
   stack:
@@ -18,10 +18,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Sobe a stack de produção
         run: |
-          ./gerar-env.sh api.localhost https://app.example.com admin@example.com > /dev/null
+          ./gerar-env.sh app.localhost admin@example.com > /dev/null
           docker compose up -d --build --wait
-      - name: API responde por HTTPS
-        run: curl -fsSk --retry 5 --retry-all-errors --resolve api.localhost:443:127.0.0.1 https://api.localhost/actuator/health
+      - name: Front e API respondem por HTTPS
+        run: |
+          curl -fsSk --retry 5 --retry-all-errors --resolve app.localhost:443:127.0.0.1 https://app.localhost/actuator/health
+          curl -fsSk --resolve app.localhost:443:127.0.0.1 https://app.localhost/ | grep -q 'id="root"'
       - name: Backup e restore
         run: |
           docker compose run --rm --no-deps -T backup uma-vez < /dev/null

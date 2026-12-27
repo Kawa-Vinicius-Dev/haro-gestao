@@ -1,6 +1,6 @@
 # Deploy em produção
 
-API, Postgres e Caddy (HTTPS) rodam em Docker numa VM da Oracle Cloud. O front roda na Vercel.
+Tudo roda em Docker numa VM da Oracle Cloud: Caddy (HTTPS e front), API e Postgres, num domínio só.
 
 ## 1. VM na Oracle
 
@@ -16,37 +16,27 @@ considerada ociosa. Com 4 GB o corte é 0,8 GB. Confira com `free -m` depois de 
 
 ## 2. Domínio
 
-Crie um registro `A` de `api.seudominio.com.br` para o IP público da VM. Sem domínio, um subdomínio
+Crie um registro `A` de `app.seudominio.com.br` para o IP público da VM. Sem domínio, um subdomínio
 grátis do DuckDNS também funciona. O DNS precisa resolver **antes** de subir a stack, porque o
 Let's Encrypt valida o domínio pela porta 80/443.
 
-## 3. Subir a API
+## 3. Subir o sistema
 
 ```bash
 git clone https://github.com/Kawa-Vinicius-Dev/haro-gestao.git
 cd haro-gestao/deploy
 ./preparar-vm.sh                # swap, firewall e Docker; depois saia e entre de novo no SSH
-./gerar-env.sh api.seudominio.com.br https://SEU-FRONT.vercel.app voce@exemplo.com
+./gerar-env.sh app.seudominio.com.br voce@exemplo.com
 docker compose up -d --build --wait
-curl https://api.seudominio.com.br/actuator/health   # {"status":"UP"}
+curl https://app.seudominio.com.br/actuator/health   # {"status":"UP"}
 ```
 
 O `gerar-env.sh` mostra a senha inicial do super admin. Guarde uma cópia do `.env` fora da VM e nunca
 o commite: o repositório é público.
 
-## 4. Front na Vercel
+## 4. Primeiro acesso
 
-Importe o repositório com root directory `frontend`, framework Vite e a variável
-`VITE_API_URL=https://api.seudominio.com.br` (ela entra no build: se mudar, faça redeploy).
-A URL final do front precisa estar em `CORS_ALLOWED_ORIGINS` no `.env`; depois de mudar, rode
-`docker compose up -d`.
-
-O plano Hobby da Vercel é só para uso pessoal ou não comercial ([termos](https://vercel.com/legal/terms)).
-Para a loja usar de verdade, o projeto precisa estar no Pro ou o front precisa ir para outro lugar.
-
-## 5. Primeiro acesso
-
-1. Entre como super admin e troque a senha na tela Conta.
+1. Abra `https://app.seudominio.com.br`, entre como super admin e troque a senha na tela Conta.
 2. Crie a empresa com o dono. O dono cadastra o gestor e os motoboys.
 3. Cadastre os itens de estoque.
 
@@ -79,6 +69,6 @@ trouxe migration, restaure também o backup feito antes de atualizar.
 
 | Sintoma | Onde olhar |
 |---|---|
-| Sem certificado HTTPS | `docker compose logs caddy`; DNS apontando para o IP e portas 80/443 na Security List |
-| "Sem conexão com o servidor" no front | `CORS_ALLOWED_ORIGINS` igual à URL do front, com https e sem barra no fim |
+| Sem certificado HTTPS | `docker compose logs web`; DNS apontando para o IP e portas 80/443 na Security List |
+| "Sem conexão com o servidor" no front | `docker compose ps` e `docker compose logs api` |
 | API não fica healthy | `docker compose logs api` |
