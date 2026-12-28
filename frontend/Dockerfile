@@ -1,5 +1,5 @@
 # Contexto de build: raiz do repositório (usa frontend/ e deploy/Caddyfile).
-FROM node:22-slim AS build
+FROM --platform=$BUILDPLATFORM node:22-slim AS build
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci

@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM eclipse-temurin:21-jdk AS build
+# O .jar serve para qualquer CPU: compila na arquitetura de quem faz o build, sem emulação.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS build
 WORKDIR /app
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./

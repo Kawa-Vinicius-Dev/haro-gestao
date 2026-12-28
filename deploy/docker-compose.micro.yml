@@ -1,0 +1,24 @@
+# Perfil para VM de 1 GB (E2.1.Micro). Ativado por COMPOSE_FILE no .env.
+services:
+  db:
+    command: postgres -c shared_buffers=48MB -c max_connections=20 -c work_mem=2MB -c maintenance_work_mem=32MB
+    mem_limit: 160m
+
+  api:
+    environment:
+      # Um processador só e pouca memória: SerialGC e só o compilador C1 gastam bem menos.
+      JAVA_OPTS: >-
+        -Xmx224m -Xss512k -XX:+UseSerialGC -XX:MaxMetaspaceSize=160m
+        -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Djava.awt.headless=true
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+      SERVER_TOMCAT_THREADS_MAX: "20"
+    mem_limit: 480m
+    healthcheck:
+      # 1/8 de OCPU: a API pode levar alguns minutos para subir.
+      start_period: 300s
+
+  web:
+    mem_limit: 64m
+
+  backup:
+    mem_limit: 64m

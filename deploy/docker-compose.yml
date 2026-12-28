@@ -1,5 +1,5 @@
-# Produção na VM ARM da Oracle Cloud (Always Free).
-# Uso: ./gerar-env.sh ... && docker compose up -d --build --wait (passo a passo em docs/deploy.md)
+# Produção numa VM da Oracle Cloud (ARM ou Intel). As imagens vêm prontas do GitHub (publicar.yml):
+# a VM não compila nada. Passo a passo em docs/deploy.md.
 name: haro-gestao
 
 # Sem limite, o log do Docker cresce até encher o disco da VM.
@@ -27,7 +27,7 @@ services:
       retries: 10
 
   api:
-    build: ../backend
+    image: ghcr.io/kawa-vinicius-dev/haro-gestao-api:${VERSAO:-latest}
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -52,9 +52,7 @@ services:
 
   # Caddy com o front já compilado dentro da imagem.
   web:
-    build:
-      context: ..
-      dockerfile: frontend/Dockerfile
+    image: ghcr.io/kawa-vinicius-dev/haro-gestao-web:${VERSAO:-latest}
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -70,7 +68,7 @@ services:
       - caddy_config:/config
 
   backup:
-    build: ./backup
+    image: ghcr.io/kawa-vinicius-dev/haro-gestao-backup:${VERSAO:-latest}
     restart: unless-stopped
     logging: *logging
     # Espera a API: antes disso o Flyway ainda não criou as tabelas e o primeiro dump sairia vazio.
