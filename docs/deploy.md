@@ -12,6 +12,10 @@ Tudo roda em Docker numa VM da Oracle Cloud: Caddy (HTTPS e front), API e Postgr
 Sem capacidade de A1 na região? O sistema também roda numa `VM.Standard.E2.1.Micro` (1 GB, Intel), com um perfil de
 pouca memória que o `gerar-env.sh` ativa sozinho. É mais lenta para subir e tem pouca folga.
 
+Para não ficar clicando em Create, `deploy/criar-vm.sh` tenta sozinho a cada 10 minutos, pelo seu computador, até
+aparecer vaga. Precisa da [OCI CLI](https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/cliinstall.htm) configurada com
+`oci setup bootstrap`. Ele cria no máximo uma VM e nunca altera as que já existem.
+
 O Always Free dá hoje 2 OCPUs e 12 GB de A1 no total ([limites](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)).
 Não use tudo: a Oracle pode recuperar uma VM em que, por 7 dias, CPU (percentil 95), rede **e** memória
 ficam todas abaixo de 20%. Parada, a stack ocupa uns 450 MB além do sistema, então com 12 GB ela seria
