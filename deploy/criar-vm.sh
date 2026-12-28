@@ -5,7 +5,8 @@
 # - Só cria: não há nenhum comando aqui que altere, pare ou encerre algo que já existe.
 # - No máximo uma VM: antes de cada tentativa confere se já existe uma "haro-gestao".
 # - Só shapes do Always Free, dentro da cota: A1 com 1 OCPU e 4 GB ou, sem vaga, E2.1.Micro.
-# - Uma rodada a cada 10 a 12 minutos; se a Oracle reclamar de excesso de chamadas, espera mais.
+# - Uma tentativa a cada 10 a 12 minutos, alternando os tamanhos. A Oracle limita bem a criação de VMs:
+#   duas tentativas com 1 minuto de diferença já dão "TooManyRequests". Se acontecer, espera mais.
 set -uo pipefail
 
 NOME=haro-gestao
@@ -13,7 +14,6 @@ SUBNET="${SUBNET:-public subnet-haro}"
 CHAVE="${CHAVE:-$HOME/.ssh/haro-gestao}"
 CONFIG="${OCI_CLI_CONFIG_FILE:-$HOME/.oci/config}"
 INTERVALO="${INTERVALO:-600}"
-ENTRE_SHAPES="${ENTRE_SHAPES:-60}"
 
 log() { echo "$(date '+%d/%m %H:%M') $*"; }
 parar() { log "PAROU: $*" >&2; exit 1; }
@@ -95,7 +95,8 @@ fi
 
 espera=$INTERVALO
 recusas=0
-# Resultado de uma tentativa: 0 criou, 1 sem vaga ou falha passageira. Erro que não se resolve sozinho encerra.
+# Resultado: 1 sem vaga ou falha passageira; 2 excesso de chamadas (o shape nem foi avaliado).
+# Se criar, entrega o IP e encerra. Erro que não se resolve sozinho também encerra.
 tentar() {
   local shape="$1" imagem="$2" lista; shift 2
   vazio "$imagem" && return 1
@@ -123,11 +124,13 @@ tentar() {
     return 1
   fi
   recusas=0
+  if ! grep -qE 'TooManyRequests|"status": 429' "$ERRO"; then espera=$INTERVALO; fi
   if grep -qiE 'out of (host )?capacity' "$ERRO"; then
     log "$shape: sem vaga."
   elif grep -qE 'TooManyRequests|"status": 429' "$ERRO"; then
     espera=$((espera * 2)); [ "$espera" -gt 3600 ] && espera=3600
     log "A Oracle pediu para ir mais devagar; próxima espera: $((espera / 60)) min."
+    return 2
   elif grep -qE 'LimitExceeded|QuotaExceeded' "$ERRO"; then
     log "$shape: fora da cota da conta agora."
   elif grep -qE '"status": 4[0-9][0-9]' "$ERRO"; then
@@ -139,9 +142,15 @@ tentar() {
 }
 
 log "Tudo certo. Deixe este terminal aberto e o computador ligado. Ctrl+C para parar."
+proximo=A1
 while true; do
-  tentar VM.Standard.A1.Flex "$IMG_A1" --shape-config '{"ocpus": 1, "memoryInGBs": 4}'
-  sleep "$ENTRE_SHAPES"
-  tentar VM.Standard.E2.1.Micro "$IMG_MICRO"
+  if [ "$proximo" = A1 ]; then
+    tentar VM.Standard.A1.Flex "$IMG_A1" --shape-config '{"ocpus": 1, "memoryInGBs": 4}'
+    # Barrado por excesso de chamadas: repete o mesmo tamanho na próxima.
+    [ $? -eq 2 ] || proximo=MICRO
+  else
+    tentar VM.Standard.E2.1.Micro "$IMG_MICRO"
+    [ $? -eq 2 ] || proximo=A1
+  fi
   sleep $((espera + RANDOM % 120))
 done
