@@ -29,6 +29,8 @@ services:
   api:
     image: ghcr.io/kawa-vinicius-dev/haro-gestao-api:${VERSAO:-latest}
     restart: unless-stopped
+    # O Java como PID 1 não recolhe processos órfãos do healthcheck: sem isto viram zumbis.
+    init: true
     logging: *logging
     depends_on:
       db:
