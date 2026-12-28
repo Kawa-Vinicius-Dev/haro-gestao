@@ -27,10 +27,12 @@ Let's Encrypt valida o domínio pela porta 80/443.
 
 ## 3. Subir o sistema
 
+No Oracle Linux, instale o git antes: `sudo dnf install -y git`.
+
 ```bash
 git clone https://github.com/Kawa-Vinicius-Dev/haro-gestao.git
 cd haro-gestao/deploy
-./preparar-vm.sh                # swap, firewall e Docker; depois saia e entre de novo no SSH
+./preparar-vm.sh                # Ubuntu ou Oracle Linux: swap, firewall e Docker; depois saia e entre de novo no SSH
 ./gerar-env.sh app.seudominio.com.br voce@exemplo.com
 docker compose up -d --wait
 curl https://app.seudominio.com.br/actuator/health   # {"status":"UP"}
