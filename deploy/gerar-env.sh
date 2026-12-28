@@ -18,6 +18,11 @@ JWT_SECRET=$(openssl rand -hex 48)
 SUPER_ADMIN_EMAIL=$2
 SUPER_ADMIN_PASSWORD=$senha_admin
 BACKUP_UPLOAD_URL=
+VERSAO=latest
 EOF
+if [ "$(awk '/^MemTotal/ {print $2}' /proc/meminfo)" -lt 2000000 ]; then
+  echo "COMPOSE_FILE=docker-compose.yml:docker-compose.micro.yml" >> .env
+  echo "VM com menos de 2 GB: usando o perfil de pouca memória."
+fi
 echo ".env criado. Senha inicial do super admin: $senha_admin"
 echo "Troque-a na tela Conta depois do primeiro login."

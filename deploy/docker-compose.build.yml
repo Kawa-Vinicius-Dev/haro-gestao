@@ -1,0 +1,11 @@
+# Compila as imagens a partir do código, em vez de baixar do GitHub. Usado pelo CI e em testes locais:
+# COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml docker compose up -d --build --wait
+services:
+  api:
+    build: ../backend
+  web:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+  backup:
+    build: ./backup

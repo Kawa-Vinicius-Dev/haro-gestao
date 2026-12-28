@@ -11,6 +11,16 @@ jobs:
   stack:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - perfil: padrao
+            arquivos: docker-compose.yml:docker-compose.build.yml
+          - perfil: micro
+            arquivos: docker-compose.yml:docker-compose.micro.yml:docker-compose.build.yml
+    name: stack (${{ matrix.perfil }})
+    env:
+      COMPOSE_FILE: ${{ matrix.arquivos }}
     defaults:
       run:
         working-directory: deploy
